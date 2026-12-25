@@ -1,3 +1,12 @@
+# Verification — StemLynx 0.4.1-alpha, build 7
+
+- Launcher icon replaced with original 200 × 200 PNG; packaged Android icon verified.
+- Package io.leostrange.uvr, versionCode 7, versionName unchanged.
+- APK signature and alignment verified, same signer as build 6.
+- 17 JVM tests passed. No device test for launcher appearance.
+
+## Previous verification from build 6
+
 # Verification — StemLynx 0.4.1-alpha
 
 - Android SDK 35 package, APK v2/v3 signature and 16 KiB alignment passed.

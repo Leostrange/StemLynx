@@ -13,7 +13,7 @@ test -f "$D/ecj.jar" || curl -fL "$BASE/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.ja
 test -f "$D/ort.aar" || curl -fL "$BASE/com/microsoft/onnxruntime/onnxruntime-android/1.20.0/onnxruntime-android-1.20.0.aar" -o "$D/ort.aar"
 unzip -oq "$D/ort.aar" -d "$D/ort"
 java -jar "$D/ecj.jar" -source 8 -target 8 -proc:none -bootclasspath "$A:$BT/core-lambda-stubs.jar" -cp "$D/ort/classes.jar" -d "$OUT/classes" $(find app/src/main/java -name '*.java')
-sed 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.leostrange.uvr" android:versionCode="6" android:versionName="0.4.1-alpha"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>#' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+sed 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.leostrange.uvr" android:versionCode="7" android:versionName="0.4.1-alpha"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>#' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 rm -f "$OUT/res.zip" "$OUT/base.apk" "$OUT/code.jar" "$OUT/unsigned.apk" "$OUT/aligned.apk"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$A" --manifest "$OUT/AndroidManifest.xml" -A app/src/main/assets -o "$OUT/base.apk" "$OUT/res.zip"

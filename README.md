@@ -1,5 +1,7 @@
 # StemLynx — Android AI audio separation (alpha 0.4.1)
 
+<p align="center"><img src="app/src/main/res/drawable-nodpi/ic_launcher.png" width="200" height="200" alt="StemLynx logo"></p>
+
 Неофициальная мобильная адаптация части Ultimate Vocal Remover 6.0.3:
 https://github.com/Anjok07/ultimatevocalremovergui/tree/v6.0.3
 (commit d086c9dc388dc563a7555ce1f46a1dbefa44c3d7). Нативный интерфейс Android.
@@ -7,6 +9,8 @@ https://github.com/Anjok07/ultimatevocalremovergui/tree/v6.0.3
 [APK и релизы](https://github.com/Leostrange/StemLynx/releases) · [Каталог моделей](models/catalog.json)
 
 ## Обновление 0.4.1
+
+- Сборка 7: новая фирменная иконка StemLynx (200 × 200).
 
 - Новое название StemLynx в интерфейсе, уведомлениях, APK и исходниках.
 - Идентификатор приложения io.leostrange.uvr и прежняя подпись сохранены.
