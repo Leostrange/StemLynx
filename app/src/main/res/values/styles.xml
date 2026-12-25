@@ -1,0 +1,3 @@
+<resources><style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+<item name="android:fontFamily">sans</item><item name="android:windowLightStatusBar">false</item><item name="android:statusBarColor">#10151F</item><item name="android:navigationBarColor">#10151F</item><item name="android:windowBackground">#10151F</item><item name="android:colorAccent">#60E7BE</item><item name="android:windowActionModeOverlay">true</item>
+</style><style name="StemPopupAnimation"><item name="android:windowEnterAnimation">@anim/stem_popup_enter</item><item name="android:windowExitAnimation">@anim/stem_popup_exit</item></style></resources>

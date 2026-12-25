@@ -1,0 +1,87 @@
+# Verification — StemLynx 0.4.1-alpha
+
+- Android SDK 35 package, APK v2/v3 signature and 16 KiB alignment passed.
+- Package io.leostrange.uvr, versionCode 6, min SDK 26, target SDK 34.
+- Android launcher label verified: StemLynx.
+- Signing certificate SHA-256 identical to 0.4.0:
+  82580a09cb48a57c45606b2ca77ce1b0b7a4dc8437da40f8e41f3b14abb668aa.
+- All 17 JVM tests passed.
+- Mirror-first model download with upstream fallback on 404/410. Actual mirror
+  model weights not published because redistribution rights are unverified.
+- No physical Android device test for this build.
+
+## Previous verification from 0.4.0
+
+
+- Java compile, Android SDK 35 package, APK v2/v3 signature and 16 KiB
+  ZIP alignment passed; package io.leostrange.uvr, versionCode 5, min 26, target 34.
+- Signing certificate SHA-256 identical to 0.3.0:
+  82580a09cb48a57c45606b2ca77ce1b0b7a4dc8437da40f8e41f3b14abb668aa.
+- All 17 JVM unit tests passed (12 previous + aligned stereo sum, mute/solo
+  and gain, saturating sum, seek bounds, real WAV peak extraction).
+- Mixer streams local WAVs using one stereo AudioTrack and shared frame
+  position; separate mediaPlayback service and MediaSession. Original
+  separation service and models unchanged.
+- JVM tests do not exercise Android AudioTrack scheduling, MediaSession,
+  UI or background execution. No physical device or emulator in this build.
+- Export selection exports original WAV stems, not a rendered mixer.
+- Six compiler warnings involve deprecated Android APIs, no compile errors.
+
+## Previous verification from 0.3.0
+
+
+- Java compile, Android SDK 35 package, APK v2/v3 signature and 16 KiB
+  ZIP alignment passed; package io.leostrange.uvr, versionCode 4, min 26, target 34.
+- Signing certificate SHA-256 identical to 0.2.1:
+  82580a09cb48a57c45606b2ca77ce1b0b7a4dc8437da40f8e41f3b14abb668aa.
+- All 12 JVM unit tests passed (8 prior tests plus 4 job lifecycle tests).
+- Separation moved to a started foreground service independent of Activity;
+  settings moved to SettingsActivity. Persistent job status and completed
+  result metadata implemented. DSP and model configurations unchanged.
+- JVM tests cover state guards, not Android service runtime. No physical
+  Android device/emulator test performed. Background execution, notification
+  permission, OEM power management, and UI must be tested on a phone.
+- Two compiler warnings concern deprecated status/navigation bar color APIs.
+
+## Previous verification from 0.2.1
+
+
+- Analyzed supplied 46.44 s screen recording visually, including model picker,
+  catalog, separation mode and quality dropdown. No audio analysis required.
+- Replaced all four platform Spinner views and all three AlertDialog call paths
+  with DropdownField/UiMenus. Checked source for remaining default constructors:
+  none.
+- Java compile, Android SDK 35 package, v2/v3 signature and 16 KiB alignment passed.
+  Package ID io.leostrange.uvr, versionCode 3, min SDK 26, target 34.
+- Signing certificate SHA-256 matches 0.2.0:
+  82580a09cb48a57c45606b2ca77ce1b0b7a4dc8437da40f8e41f3b14abb668aa.
+- Eight unit tests passed (six existing DSP/wave/edge tests + two new
+  popup-height and placement geometry tests).
+- No neural model/processing modifications in this build. Actual screen rendering,
+  font scaling and interactions must still be checked on the user's phone;
+  no Android emulator or physical device was available for this build.
+
+## Previous verification from 0.2.0
+
+
+- APK assembled using Android SDK 35.0.0, ECJ 3.38.0; arm64-v8a.
+- Package ID io.leostrange.uvr, versionCode 2, min SDK 26, target 34.
+- APK signature v2/v3 and 16 KiB ZIP alignment verified. Certificate identical to 0.1.0.
+  SHA-256 certificate: 82580a09cb48a57c45606b2ca77ce1b0b7a4dc8437da40f8e41f3b14abb668aa.
+- All ten catalog models downloaded on build host from UVR's model release. File sizes
+  and UVR tail-MD5 values verified against catalog metadata; full SHA-256 values
+  recorded in ModelCatalog.java for download validation. No weights in the archive/APK.
+- Six unit tests passed (FFT vs DFT, FFT round-trip, STFT/ISTFT, reflection, WAV,
+  edge coverage for each quality mode).
+- Actual UVR_MDXNET_Main.onnx desktop CPU, ONNX Runtime 1.20.0, HIGH mode
+  (50% overlap + phase-inversion denoise); synthetic stereo, 44100 frames.
+  Two WAVs each exactly 44100 frames, mix reconstructed within 1 PCM16 LSB.
+- Actual Kuielab B vocals, bass, drums models, FAST mode, sequential CPU inference;
+  synthetic stereo 22050 frames. Four WAVs each 22050 frames; sum reconstructed
+  within 2 PCM16 LSB. All four outputs nonzero. Other is residual, not an
+  independent model prediction.
+- Smoke tests verify numerical pipeline, not perceptual quality or speed on phones.
+- Android UI, download over device network, migration, MediaCodec behavior, thermal
+  limits and performance on device have not been tested for 0.2.0.
+- The previous version 0.1.0 was reported by the user to separate the audio with a
+  slight audible vocal residue near the beginning.

@@ -1,0 +1,163 @@
+package io.leostrange.uvr;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.net.Uri;
+import android.os.*;
+import java.io.*;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Owns the inference lifetime, independent of any visible Activity. */
+public final class SeparationService extends Service {
+    static final String START="io.leostrange.uvr.START_SEPARATION",CANCEL="io.leostrange.uvr.CANCEL_SEPARATION";
+    static final String CHANNEL="separation_processing";
+    private static final int RUN_NOTIFICATION=4101,RESULT_NOTIFICATION=4102;
+    static volatile String activeId;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final AtomicBoolean stop=new AtomicBoolean();
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private JobStore jobs;private NotificationManager notifications;private PowerManager.WakeLock wakeLock;
+    private String currentId,source="Аудио";private int currentStartId;
+    private long lastNotify;
+    @Override public void onCreate(){
+        super.onCreate();jobs=new JobStore(this);notifications=getSystemService(NotificationManager.class);
+        NotificationChannel channel=new NotificationChannel(CHANNEL,"Разделение аудио",NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("Ход локального разделения аудио");notifications.createNotificationChannel(channel);
+    }
+    @Override public IBinder onBind(Intent intent){return null;}
+    @Override public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent==null){stopSelf(startId);return START_NOT_STICKY;}
+        String id=intent.getStringExtra("job");
+        if(CANCEL.equals(intent.getAction())){
+            if(currentId!=null)currentStartId=startId;
+            if(id!=null&&id.equals(currentId)){requestCancel();}
+            else if(currentId==null)stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if(!START.equals(intent.getAction())||!JobStore.validId(id)){stopSelf(startId);return START_NOT_STICKY;}
+        if(currentId!=null){
+            currentStartId=startId;
+            if(!currentId.equals(id))jobs.finish(id,JobLifecycle.FAILED,"Уже выполняется другая задача");
+            return START_NOT_STICKY;
+        }
+        currentId=id;currentStartId=startId;activeId=id;source=intent.getStringExtra("source");
+        if(source==null||source.isEmpty())source="Аудио";
+        stop.set(false);lastNotify=0;
+        try{
+            Notification n=runningNotification(id,source,0,"Подготовка…");
+            if(Build.VERSION.SDK_INT>=35)startForeground(RUN_NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING);
+            else if(Build.VERSION.SDK_INT>=29)startForeground(RUN_NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(RUN_NOTIFICATION,n);
+            if(!jobs.start(id))throw new IOException("Задача больше неактивна");
+            PowerManager power=getSystemService(PowerManager.class);
+            wakeLock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"StemLynx:Separation");wakeLock.setReferenceCounted(false);
+            wakeLock.acquire(6L*60*60*1000);
+            final Intent request=new Intent(intent);final String inputName=source;
+            worker.execute(()->runJob(id,inputName,request));
+        }catch(Exception e){
+            jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить фоновую обработку: "+message(e));
+            finishService(id,false,"Ошибка запуска");
+        }
+        return START_NOT_STICKY;
+    }
+    private void runJob(String id,String inputName,Intent request){
+        File pcm=null;boolean completed=false;String terminal="Обработка завершена";
+        JobStore.Result previous=jobs.result();
+        try{
+            Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
+            boolean four=request.getBooleanExtra("four",false);
+            int threads=Math.max(1,Math.min(8,request.getIntExtra("threads",2)));
+            int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
+            Separator.Quality quality=Separator.Quality.values()[q];
+            ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
+            ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
+            if(four){kit=AppSettings.kit(entries);for(ModelStore.Entry e:kit)if(e==null)throw new IOException("Не установлен полный набор четырёх дорожек");}
+            else{
+                String requested=request.getStringExtra("model");
+                for(ModelStore.Entry e:entries)if(e.id.equals(requested)){chosen=e;break;}
+                if(chosen==null)throw new IOException("Выбранная модель недоступна");
+            }
+            File dir=jobs.ensureFolder(id);pcm=new File(dir,"mix.pcm");
+            File[] out=new File[four?4:2];for(int i=0;i<out.length;i++)out[i]=new File(dir,"stem"+i+".wav");
+            progress(id,0,"Декодирование аудио…");long samples=AudioDecode.decode(this,input,pcm,stop);AudioDecode.check(stop);
+            Separator.Progress callback=(v,s)->{if(!stop.get())progress(id,v,s);};
+            String[] stems;
+            if(four){
+                File[] paths=new File[3];ModelConfig[] configs=new ModelConfig[3];
+                for(int i=0;i<3;i++){paths[i]=kit[i].file;configs[i]=kit[i].config;}
+                MultiSeparator.run(paths,configs,pcm,samples,out,dir,threads,quality,stop,callback);stems=MultiSeparator.STEMS.clone();
+            }else{
+                Separator.run(chosen.file,chosen.config,pcm,samples,out[0],out[1],threads,quality,stop,callback);
+                stems=new String[]{chosen.config.stem,chosen.config.other()};
+            }
+            AudioDecode.check(stop);
+            for(File f:out)if(!f.isFile()||f.length()!=44L+samples*4L)throw new IOException("Результат записан не полностью");
+            completed=jobs.complete(id,inputName,stems,samples);
+            if(!completed)throw new IOException("Задача была прервана");
+            if(previous!=null&&!id.equals(previous.id))jobs.deleteDirectory(previous.id);
+            terminal="Дорожки готовы к прослушиванию и экспорту";
+        }catch(Throwable e){
+            terminal=stop.get()?"Обработка отменена":"Ошибка: "+message(e);
+            jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
+        }finally{
+            if(pcm!=null)pcm.delete();
+            if(!completed)jobs.deleteDirectory(id);
+            final boolean ok=completed;final String text=terminal;
+            main.post(()->finishService(id,ok,text));
+        }
+    }
+    private String message(Throwable e){return e.getMessage()!=null?e.getMessage():e.getClass().getSimpleName();}
+    private void progress(String id,int p,String text){
+        long now=SystemClock.elapsedRealtime();
+        if(p>0&&p<100&&now-lastNotify<350)return;lastNotify=now;
+        if(!id.equals(activeId)||stop.get())return;
+        jobs.update(id,p,text);
+        try{notifications.notify(RUN_NOTIFICATION,runningNotification(id,source,p,text));}catch(RuntimeException ignored){}
+    }
+    private void requestCancel(){
+        stop.set(true);
+        if(currentId!=null){
+            JobStore.State s=jobs.state();jobs.update(currentId,s.progress,"Отмена после текущей операции…");
+            try{notifications.notify(RUN_NOTIFICATION,runningNotification(currentId,source,s.progress,"Отмена…"));}catch(RuntimeException ignored){}
+        }
+    }
+    private PendingIntent openApp(){
+        Intent i=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(this,41,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+    private Notification runningNotification(String id,String title,int progress,String status){
+        Intent cancel=new Intent(this,SeparationService.class).setAction(CANCEL).putExtra("job",id);
+        PendingIntent action=PendingIntent.getService(this,42,cancel,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("StemLynx · "+title).setContentText(status).setOnlyAlertOnce(true).setOngoing(true)
+            .setProgress(100,Math.max(0,Math.min(100,progress)),progress==0).setContentIntent(openApp())
+            .setVisibility(Notification.VISIBILITY_PRIVATE).addAction(new Notification.Action.Builder(null,"Отменить",action).build());
+        if(Build.VERSION.SDK_INT>=31)b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return b.build();
+    }
+    private void finishService(String id,boolean ok,String text){
+        if(!id.equals(currentId))return;
+        currentId=null;activeId=null;releaseWakeLock();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        try{
+            Notification n=new Notification.Builder(this,CHANNEL).setSmallIcon(ok?android.R.drawable.stat_sys_download_done:android.R.drawable.stat_notify_error)
+                .setContentTitle(ok?"StemLynx · Готово":"StemLynx · Обработка").setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(openApp()).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+            notifications.notify(RESULT_NOTIFICATION,n);
+        }catch(RuntimeException ignored){}
+        stopSelf(currentStartId);
+    }
+    private void releaseWakeLock(){if(wakeLock!=null){try{if(wakeLock.isHeld())wakeLock.release();}catch(RuntimeException ignored){}wakeLock=null;}}
+    @Override public void onTimeout(int startId,int fgsType){
+        if(currentId!=null){stop.set(true);jobs.finish(currentId,JobLifecycle.FAILED,"Система ограничила длительность фоновой обработки");}
+        releaseWakeLock();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+    }
+    @Override public void onDestroy(){
+        stop.set(true);worker.shutdownNow();
+        if(currentId!=null){jobs.finish(currentId,JobLifecycle.FAILED,"Фоновая обработка была прервана");if(currentId.equals(activeId))activeId=null;currentId=null;}
+        releaseWakeLock();super.onDestroy();
+    }
+}
