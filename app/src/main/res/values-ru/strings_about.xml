@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="about_title">О приложении</string>
+  <string name="about_subtitle">Версия, разработчик, поддержка и обновления</string>
+  <string name="about_app_desc">Локальное ИИ-разделение вокала и инструментала на Android.</string>
+  <string name="about_app_desc2">MDX-Net и HTDemucs разделяют аудио на две или четыре дорожки. Модели скачиваются отдельно, обработка выполняется на устройстве. Микшер и экспорт WAV.</string>
+  <string name="about_version">Версия %1$s</string>
+  <string name="about_source_code">Исходный код</string>
+  <string name="about_changelog">История изменений</string>
+  <string name="about_developer_title">О разработчике</string>
+  <string name="about_developer_bio">Создаю приложения для Android и компьютеров, инструменты с ИИ и русификации программ. Развиваю открытые проекты, стараясь делать технологии удобнее и доступнее. Пишу книгу, увлекаюсь музыкой и фотографией.</string>
+  <string name="about_telegram_group">Telegram · группа Leostryx</string>
+  <string name="about_buy_coffee">☕ Купить кофе</string>
+  <string name="support_title">Поддержать разработку</string>
+  <string name="support_text">Если хотите поддержать развитие StemLynx, можно сделать добровольный перевод. Перед отправкой проверьте имя получателя: Соболев Алексей Игоревич.</string>
+  <string name="support_sber">Сбер</string>
+  <string name="support_ozon">Озон Банк</string>
+  <string name="support_copy_number">Скопировать номер</string>
+  <string name="support_copy_wallet">Скопировать кошелёк</string>
+  <string name="support_copied">✓ Скопировано</string>
+  <string name="support_close">Закрыть</string>
+  <string name="updates_title">Обновления</string>
+  <string name="updates_current">Текущая версия: %1$s</string>
+  <string name="updates_check">Проверить обновления</string>
+  <string name="updates_checking">Проверяем…</string>
+  <string name="updates_up_to_date">Установлена последняя версия</string>
+  <string name="updates_available">Доступна версия %1$s</string>
+  <string name="updates_open_release">Открыть релиз</string>
+  <string name="updates_download_apk">Скачать APK</string>
+  <string name="updates_no_app_release">Стабильных релизов приложения на GitHub пока нет</string>
+  <string name="updates_error">Не удалось проверить обновления: %1$s</string>
+  <string name="updates_network_hint">Проверьте подключение к сети и попробуйте ещё раз.</string>
+  <string name="updates_downloading">Скачивание… %1$d%%</string>
+  <string name="changelog_042">0.5.0 Alpha 02 — раздел «О приложении», сведения о разработчике, проверка обновлений и история изменений.</string>
+  <string name="changelog_041">0.5.0 Alpha 01 — экспериментальный HTDemucs, четыре дорожки.\n\n0.4.1 Alpha — название и иконка StemLynx.\n\n0.4.0 Alpha — многодорожечный микшер и WAV-экспорт.</string>
+  <string name="about_back">‹ Назад</string>
+  <string name="updates_stable_only">Проверяются только стабильные релизы.</string>
+  <string name="updates_install">Установить APK</string>
+  <string name="updates_install_permission">Разрешите установку из StemLynx и вернитесь к установке.</string>
+  <string name="updates_download_failed">Загрузка не удалась: %1$s</string>
+  <string name="updates_unavailable_link">Не удалось открыть ссылку</string>
+  <string name="updates_job_busy">Дождитесь окончания разделения аудио.</string>
+</resources>

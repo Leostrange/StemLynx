@@ -1,3 +1,10 @@
+# Verification — StemLynx 0.5.0-alpha02 (build 9)
+
+- APK built with SDK 35, signature v2/v3 and 16 KiB alignment verified.
+- 23 JVM tests passed including numeric version comparison and release-note cleanup.
+- Reference developer bio, support text and payment-method identifiers matched in both languages; no keys included.
+- No physical Android device/emulator available; UI, clipboard, live download and system installation not exercised on Android. Stable-only checks intentionally ignore current alpha releases.
+
 # Verification — StemLynx 0.5.0-alpha01 (build 8)
 
 - Android SDK 35 build, v2/v3 signature and 16 KiB alignment passed.

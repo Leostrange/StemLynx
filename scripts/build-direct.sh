@@ -12,11 +12,11 @@ BASE=https://repo.maven.apache.org/maven2
 test -f "$D/ecj.jar" || curl -fL "$BASE/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar" -o "$D/ecj.jar"
 test -f "$D/ort.aar" || curl -fL "$BASE/com/microsoft/onnxruntime/onnxruntime-android/1.20.0/onnxruntime-android-1.20.0.aar" -o "$D/ort.aar"
 unzip -oq "$D/ort.aar" -d "$D/ort"
-java -jar "$D/ecj.jar" -source 8 -target 8 -proc:none -bootclasspath "$A:$BT/core-lambda-stubs.jar" -cp "$D/ort/classes.jar" -d "$OUT/classes" $(find app/src/main/java -name '*.java')
-sed 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.leostrange.uvr" android:versionCode="8" android:versionName="0.5.0-alpha01"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>#' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+sed 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.leostrange.uvr" android:versionCode="9" android:versionName="0.5.0-alpha02"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>#' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 rm -f "$OUT/res.zip" "$OUT/base.apk" "$OUT/code.jar" "$OUT/unsigned.apk" "$OUT/aligned.apk"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
-"$BT/aapt2" link -I "$A" --manifest "$OUT/AndroidManifest.xml" -A app/src/main/assets -o "$OUT/base.apk" "$OUT/res.zip"
+"$BT/aapt2" link -I "$A" --manifest "$OUT/AndroidManifest.xml" -A app/src/main/assets --java "$OUT/generated" -o "$OUT/base.apk" "$OUT/res.zip"
+java -jar "$D/ecj.jar" -source 8 -target 8 -proc:none -bootclasspath "$A:$BT/core-lambda-stubs.jar" -cp "$D/ort/classes.jar" -d "$OUT/classes" $(find app/src/main/java "$OUT/generated" -name '*.java')
 (cd "$OUT/classes" && zip -qr "$OUT/code.jar" .)
 "$BT/d8" --min-api 26 --lib "$A" --output "$OUT/dex" "$OUT/code.jar" "$D/ort/classes.jar"
 cp "$OUT"/dex/classes*.dex "$OUT/apk/"
@@ -28,6 +28,6 @@ KEY="${UVR_DEBUG_KEYSTORE:-$OUT/debug.jks}"
 if [[ ! -f "$KEY" ]]; then
   keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=StemLynx,C=US'
 fi
-"$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --out "$OUT/StemLynx-0.5.0-alpha01-arm64.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --verbose "$OUT/StemLynx-0.5.0-alpha01-arm64.apk"
-"$BT/zipalign" -c -P 16 4 "$OUT/StemLynx-0.5.0-alpha01-arm64.apk"
+"$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --out "$OUT/StemLynx-0.5.0-alpha02-arm64.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose "$OUT/StemLynx-0.5.0-alpha02-arm64.apk"
+"$BT/zipalign" -c -P 16 4 "$OUT/StemLynx-0.5.0-alpha02-arm64.apk"

@@ -1,4 +1,4 @@
-# StemLynx — Android AI audio separation (alpha 0.5.0-alpha01)
+# StemLynx — Android AI audio separation (0.5.0-alpha02)
 
 <p align="center"><img src="app/src/main/res/drawable-nodpi/ic_launcher.png" width="200" height="200" alt="StemLynx logo"></p>
 
@@ -7,6 +7,14 @@ https://github.com/Anjok07/ultimatevocalremovergui/tree/v6.0.3
 (commit d086c9dc388dc563a7555ce1f46a1dbefa44c3d7). Нативный интерфейс Android.
 
 [APK и релизы](https://github.com/Leostrange/StemLynx/releases) · [Каталог моделей](models/catalog.json)
+
+## Обновление 0.5.0-alpha02 — О приложении
+
+- Внизу настроек добавлен раздел «О приложении»: версия из PackageManager, описание, GitHub, контакты разработчика, добровольная поддержка и копирование реквизитов.
+- Русские и английские ресурсы раздела (язык системы), без дублирования действий в корне настроек.
+- Проверка обновлений из GitHub Releases: только стабильные версионные релизы, исключены models-v1 и pre-release; корректное сравнение с установленной alpha.
+- Скачивание APK с прогрессом, проверка SHA-256 при наличии digest, package ID, versionCode и сертификата подписи; ограниченный read-only content provider и системная установка с разрешением пользователя.
+- Встроенная история изменений и дополнения из GitHub. 23 JVM-теста; установка обновления и интерфейс на Android пока не проверены.
 
 ## Обновление 0.5.0-alpha01 — HTDemucs (эксперимент)
 

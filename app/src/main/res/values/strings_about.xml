@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="about_title">About</string>
+  <string name="about_subtitle">Version, developer, support and updates</string>
+  <string name="about_app_desc">Local AI separation of vocals and instruments on Android.</string>
+  <string name="about_app_desc2">MDX-Net and HTDemucs separate audio into two or four stems. Models are downloaded separately; processing runs on the device. Includes a mixer and WAV export.</string>
+  <string name="about_version">Version %1$s</string>
+  <string name="about_source_code">Source code</string>
+  <string name="about_changelog">Changelog</string>
+  <string name="about_developer_title">About the developer</string>
+  <string name="about_developer_bio">Creating apps for Android and desktop, AI tools and software localization. Building open-source projects to make technology more accessible. Writing a book, passionate about music and photography.</string>
+  <string name="about_telegram_group">Telegram · Leostryx group</string>
+  <string name="about_buy_coffee">☕ Buy me a coffee</string>
+  <string name="support_title">Support development</string>
+  <string name="support_text">If you would like to support StemLynx, you can make a voluntary transfer. Before sending, verify the recipient: Alexey Igorevich Sobolev.</string>
+  <string name="support_sber">Sber</string>
+  <string name="support_ozon">Ozon Bank</string>
+  <string name="support_copy_number">Copy card number</string>
+  <string name="support_copy_wallet">Copy wallet</string>
+  <string name="support_copied">✓ Copied</string>
+  <string name="support_close">Close</string>
+  <string name="updates_title">Updates</string>
+  <string name="updates_current">Current version: %1$s</string>
+  <string name="updates_check">Check for updates</string>
+  <string name="updates_checking">Checking…</string>
+  <string name="updates_up_to_date">You have the latest version</string>
+  <string name="updates_available">Version %1$s is available</string>
+  <string name="updates_open_release">Open release</string>
+  <string name="updates_download_apk">Download APK</string>
+  <string name="updates_no_app_release">No stable app releases on GitHub yet</string>
+  <string name="updates_error">Could not check for updates: %1$s</string>
+  <string name="updates_network_hint">Check your network connection and try again.</string>
+  <string name="updates_downloading">Downloading… %1$d%%</string>
+  <string name="changelog_042">0.5.0 Alpha 02 — About, developer information, update checks and changelog.</string>
+  <string name="changelog_041">0.5.0 Alpha 01 — experimental HTDemucs with four stems.\n\n0.4.1 Alpha — StemLynx branding and icon.\n\n0.4.0 Alpha — multitrack mixer and WAV export.</string>
+  <string name="about_back">‹ Back</string>
+  <string name="updates_stable_only">Only stable releases are checked.</string>
+  <string name="updates_install">Install APK</string>
+  <string name="updates_install_permission">Allow installs from StemLynx, then return to install.</string>
+  <string name="updates_download_failed">Download failed: %1$s</string>
+  <string name="updates_unavailable_link">Could not open link</string>
+  <string name="updates_job_busy">Wait until audio separation has finished.</string>
+</resources>

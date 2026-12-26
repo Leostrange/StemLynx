@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING"/>
@@ -7,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application android:allowBackup="false" android:label="StemLynx" android:theme="@style/AppTheme" android:icon="@drawable/ic_launcher">
+        <provider android:name=".UpdateProvider" android:authorities="io.leostrange.uvr.fileprovider" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".AboutActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <service android:name=".SeparationService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync|mediaProcessing"/>
         <service android:name=".MixerService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback"/>
         <activity android:name=".MixerActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>

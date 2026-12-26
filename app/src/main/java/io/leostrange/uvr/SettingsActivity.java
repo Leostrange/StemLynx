@@ -50,7 +50,8 @@ public final class SettingsActivity extends BaseUiActivity {
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progressPanel.addView(progress,new LinearLayout.LayoutParams(-1,dp(12)));
         cancel=button("Отменить загрузку",false);progressPanel.addView(cancel);cancel.setOnClickListener(v->{stop.set(true);downloadStatus.setText("Отмена…");});
         library.addView(progressPanel);progressPanel.setVisibility(View.GONE);
-        spacer(root,12);root.addView(label("StemLynx · 0.5.0 Alpha · MDX-Net / HTDemucs",12,muted,false));
+        spacer(root,18);View divider=new View(this);divider.setBackgroundColor(0xff344052);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        Button about=button(getString(R.string.about_title)+"  ›",false);root.addView(about);about.setOnClickListener(v->startActivity(new Intent(this,AboutActivity.class)));
         try{store=new ModelStore(this,prefs);store.migrate();reloadModels();}catch(Exception e){modelInfo.setText("Ошибка каталога: "+e.getMessage());}
         refresh();
     }
