@@ -20,6 +20,14 @@ final class ModelStore {
         boolean custom(){return id.length()==64;}
         public String toString(){return name;}
     }
+    static void verifyEntry(Entry entry)throws Exception{
+        if(entry.custom()){
+            if(!entry.id.equals(ModelCatalog.sha256(entry.file)))throw new IOException("SHA-256 пользовательской модели не совпадает. Импортируйте её заново.");
+        }else{
+            ModelCatalog.verifyKnown(entry.file,entry.id);
+            if(!entry.id.equals(ModelConfig.hash(entry.file)))throw new IOException("Хэш модели не совпадает. Импортируйте её заново.");
+        }
+    }
     Entry install(File tmp,String name)throws Exception{
         String id=ModelConfig.hash(tmp);ModelConfig cfg=ModelConfig.loadHash(ctx,id);ModelCatalog.verifyKnown(tmp,id);
         Entry previous=AppSettings.selected(list(),prefs.getString("selectedModel",""));

@@ -20,6 +20,18 @@ final class Wav implements Closeable {
         f.writeBytes("RIFF");le32(f,bytes+36);f.writeBytes("WAVEfmt ");le32(f,16);
         le16(f,1);le16(f,2);le32(f,44100);le32(f,176400);le16(f,4);le16(f,16);f.writeBytes("data");le32(f,bytes);
     }
+    /** App-produced files have exactly this PCM16 header. A zero placeholder
+     * from an interrupted writer is not a completed result, even at full length. */
+    static boolean valid(File file,long frames){
+        if(!ResultHistory.validFrames(frames)||!file.isFile()||file.length()!=44+frames*4)return false;
+        try{
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream(44);
+            try(DataOutputStream expected=new DataOutputStream(bytes)){header(expected,frames*4);}
+            byte[] actual=new byte[44];
+            try(RandomAccessFile r=new RandomAccessFile(file,"r")){r.readFully(actual);}
+            return java.util.Arrays.equals(bytes.toByteArray(),actual);
+        }catch(IOException|RuntimeException e){return false;}
+    }
     public void close()throws IOException{
         out.close();
         try(RandomAccessFile f=new RandomAccessFile(dest,"rw")){header(f,bytes);}

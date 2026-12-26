@@ -73,15 +73,42 @@ final class JobStore {
                 .putLong("result_frames",frames).putLong("updated",System.currentTimeMillis()).commit();
         }
     }
+    boolean preserveCompleted(String id){
+        synchronized(LOCK){
+            if(!validId(id))return false;ResultHistory.Entry entry=ResultHistory.read(folder(id));
+            return entry!=null&&entry.complete;
+        }
+    }
+    boolean recoverCompleted(String id){
+        synchronized(LOCK){
+            State s=state();if(!validId(id)||!id.equals(s.id))return false;
+            RecoveryPlan plan=recovery();ResultHistory.Entry entry=ResultHistory.read(folder(id));
+            if(!JobLifecycle.canRecoverSingle(s.status,plan!=null&&plan.batch(),entry!=null&&entry.complete))return false;
+            if(pointer(entry).putString("state",JobLifecycle.DONE).putInt("progress",100).putString("message","Готовый результат восстановлен").putLong("updated",System.currentTimeMillis()).commit()){
+                cleanupRecovery(id);return true;
+            }
+            return false;
+        }
+    }
     void reconcile(String activeId){
         synchronized(LOCK){
-            State s=state();
-            if(JobLifecycle.orphaned(s.status,s.id,activeId,System.currentTimeMillis()-s.updated)){
-                RecoveryPlan p=recovery();ResultHistory.Entry entry=validId(s.id)?ResultHistory.read(folder(s.id)):null;
-                if((p==null||!p.batch())&&entry!=null&&entry.complete){
-                    if(pointer(entry).putString("state",JobLifecycle.DONE).putInt("progress",100).putString("message","Готовый результат восстановлен").putLong("updated",System.currentTimeMillis()).commit())cleanupRecovery(s.id);
+            if(activeId!=null)return;
+            State s=state();boolean orphan=JobLifecycle.orphaned(s.status,s.id,activeId,System.currentTimeMillis()-s.updated);
+            if(activeId==null&&(orphan||JobLifecycle.retryable(s.status))){
+                RecoveryPlan p=recovery();
+                if((p==null||!p.batch())&&preserveCompleted(s.id)){
+                    // A valid committed result is never deleted if preferences could not be saved.
+                    recoverCompleted(s.id);return;
+                }
+                if(p!=null&&p.batch()&&JobLifecycle.canRecoverBatch(s.status,checkpoint(),p.total())){
+                    if(prefs.edit().putString("state",JobLifecycle.DONE).putInt("progress",100).putString("message","Экспорт очереди завершён · "+p.total()+" / "+p.total()+". Последняя запись истории могла не сохраниться.").putLong("updated",System.currentTimeMillis()).commit()){
+                        deleteDirectory(s.id);cleanupRecovery(s.id);
+                    }
                     return;
                 }
+            }
+            if(orphan){
+                RecoveryPlan p=recovery();
                 finish(s.id,p==null?JobLifecycle.FAILED:JobLifecycle.INTERRUPTED,p==null?"Обработка была прервана системой. Запустите её заново.":"Обработка прервана. Можно восстановить задачу.");
                 deleteDirectory(s.id);
             }
@@ -145,7 +172,7 @@ final class JobStore {
             String[] stems=prefs.getString("result_stems","").split("\\|");long frames=prefs.getLong("result_frames",0);
             if((stems.length!=2&&stems.length!=4)||!ResultHistory.validFrames(frames))return null;
             File[] files=new File[stems.length];File d=folder(id);
-            for(int i=0;i<files.length;i++){files[i]=new File(d,"stem"+i+".wav");if(!files[i].isFile()||files[i].length()!=44L+frames*4L)return null;}
+            for(int i=0;i<files.length;i++){files[i]=new File(d,"stem"+i+".wav");if(!Wav.valid(files[i],frames))return null;}
             return new Result(id,prefs.getString("result_source","audio"),stems,files,frames);
         }
     }

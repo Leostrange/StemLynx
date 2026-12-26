@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Aligned decoded original, PCM16 stereo at the same sample rate as the stems. */
 final class ReferenceWave {
     static final String NAME="original.wav";
-    static File available(File dir,long frames){File f=new File(dir,NAME);return ResultHistory.validFrames(frames)&&f.isFile()&&f.length()==44+frames*4?f:null;}
+    static File available(File dir,long frames){File f=new File(dir,NAME);return Wav.valid(f,frames)?f:null;}
     static void write(File pcm,File dest,long frames,AtomicBoolean stop)throws IOException{
         if(!ResultHistory.validFrames(frames)||pcm.length()!=frames*8)throw new IOException("Invalid reference PCM");
         boolean done=false;

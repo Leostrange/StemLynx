@@ -10,4 +10,10 @@ final class JobLifecycle {
         if(!active(state)||job==null||job.equals(activeId))return false;
         return RUNNING.equals(state)||ageMs>20000;
     }
+    static boolean canRecoverSingle(String state,boolean batch,boolean committed){
+        return !batch&&committed&&(active(state)||retryable(state)||DONE.equals(state));
+    }
+    static boolean canRecoverBatch(String state,int checkpoint,int total){
+        return total>=2&&checkpoint==total&&(active(state)||retryable(state));
+    }
 }

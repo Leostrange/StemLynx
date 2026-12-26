@@ -32,6 +32,12 @@ final class RecoveryPlan {
     }
     private static boolean text(String s,int max){return s!=null&&!s.isEmpty()&&s.length()<=max;}
     private static boolean uri(String s){return text(s,8192)&&s.startsWith("content://");}
+    boolean usesModel(String id,String[] kit){
+        if(id==null)return false;
+        if(mode==0)return id.equals(model);
+        if(mode==1)for(String required:kit)if(id.equals(required))return true;
+        return false;
+    }
     boolean batch(){return inputs!=null;}
     int total(){return batch()?inputs.length:1;}
     String encode(){

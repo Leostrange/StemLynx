@@ -18,7 +18,7 @@ final class ResultHistory {
     static boolean validFrames(long frames){return frames>0&&frames<=0xffffffd0L/4;}
     static boolean complete(File dir,int count,long frames){
         if(!validFrames(frames)||(count!=2&&count!=4))return false;
-        for(int i=0;i<count;i++){File f=new File(dir,"stem"+i+".wav");if(!f.isFile()||f.length()!=44+frames*4)return false;}
+        for(int i=0;i<count;i++){File f=new File(dir,"stem"+i+".wav");if(!Wav.valid(f,frames))return false;}
         return true;
     }
     static void write(File dir,String source,String[] stems,long frames,long created)throws IOException{

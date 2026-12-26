@@ -75,10 +75,11 @@ public final class SeparationService extends Service {
             if(!completed)throw new IOException("Задача была прервана");
             terminal="Дорожки готовы к прослушиванию и экспорту";
         }catch(Throwable e){
-            terminal=stop.get()?"Обработка отменена":"Ошибка: "+message(e);
-            jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
+            if(jobs.recoverCompleted(id)){completed=true;terminal="Дорожки восстановлены и готовы к экспорту";}
+            else{terminal=stop.get()?"Обработка отменена":"Ошибка: "+message(e);
+                jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);}
         }finally{
-            if(!completed)jobs.deleteDirectory(id);
+            if(!completed&&!jobs.preserveCompleted(id))jobs.deleteDirectory(id);
             jobs.cleanupRecovery(id);
             final boolean ok=completed;final String text=terminal;
             main.post(()->finishService(id,ok,text));
@@ -97,23 +98,24 @@ public final class SeparationService extends Service {
             trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(initialThreads,4):initialThreads,quality.name());
             final RunDiagnostics log=trace;
             log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" preflight="+initialThreads+" resource="+(resource==1?"economy":"auto"),true);
+            report.update(0,"Проверка моделей…");
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
             ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
             if(demucs){
                 if(splitDemucs){if(!SplitDemucsModel.installed(this))throw new IOException("HTDemucs Lite не установлен");SplitDemucsModel.verify(SplitDemucsModel.folder(this),stop);}
                 else{if(!DemucsModel.installed(this))throw new IOException("HTDemucs не установлен");DemucsModel.verify(DemucsModel.file(this));}
                 checkDemucsMemory(splitDemucs);
-            }else if(four){kit=AppSettings.kit(entries);for(ModelStore.Entry e:kit)if(e==null)throw new IOException("Не установлен полный набор четырёх дорожек");}
+            }else if(four){kit=AppSettings.kit(entries);for(ModelStore.Entry e:kit){if(e==null)throw new IOException("Не установлен полный набор четырёх дорожек");ModelStore.verifyEntry(e);AudioDecode.check(stop);}}
             else{
                 String requested=request.getStringExtra("model");
                 for(ModelStore.Entry e:entries)if(e.id.equals(requested)){chosen=e;break;}
                 if(chosen==null)throw new IOException("Выбранная модель недоступна");
                 if(chosen.custom()){
                     if(!CustomMdx.ram(initialMemory.availMem,initialMemory.lowMemory))throw new IOException("Пользовательская модель требует от 2 ГиБ доступной ОЗУ");
-                    if(!chosen.id.equals(ModelCatalog.sha256(chosen.file)))throw new IOException("SHA-256 пользовательской модели не совпадает. Импортируйте её заново.");
-                    AudioDecode.check(stop);
+                    
                     log.event("custom_mdx fft="+chosen.config.fft+" freq="+chosen.config.freq+" frames="+chosen.config.frames+" stem="+chosen.config.stem,true);
                 }
+                ModelStore.verifyEntry(chosen);AudioDecode.check(stop);
             }
             pcm=new File(dir,"mix.pcm");
             File[] out=new File[(four||demucs)?4:2];for(int i=0;i<out.length;i++)out[i]=new File(dir,"stem"+i+".wav");
@@ -169,7 +171,7 @@ public final class SeparationService extends Service {
             long inferenceMs=SystemClock.elapsedRealtime()-inferenceStart;
             log.event(String.format(java.util.Locale.ROOT,"backend_completed=%s inference_ms=%d audio_seconds=%.3f real_time_factor=%.3f",usedXnnpack?"XNNPACK+CPU (partition not measured)":"CPU",inferenceMs,samples/44100d,inferenceMs/1000d/(samples/44100d)),true);
             AudioDecode.check(stop);
-            for(File f:out)if(!f.isFile()||f.length()!=44L+samples*4L)throw new IOException("Результат записан не полностью");
+            for(File f:out)if(!Wav.valid(f,samples))throw new IOException("Результат записан не полностью");
             if(tune!=null){
                 // Fallback timing includes a failed attempt and must never train CPU.
                 ActivityManager.MemoryInfo endMemory=RunDiagnostics.memory(this);
@@ -235,7 +237,7 @@ public final class SeparationService extends Service {
     }
     private void checkDemucsMemory(boolean split)throws IOException{
         ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);
-        if(!(split?ModelRequirements.splitDemucsAvailable(m.availMem):ModelRequirements.demucsAvailable(m.availMem)))throw new IOException((split?"HTDemucs Lite: требуется 2":"HTDemucs: требуется 4")+" ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
+        if(!(split?ModelRequirements.splitDemucsAvailable(m.availMem,m.lowMemory):ModelRequirements.demucsAvailable(m.availMem,m.lowMemory)))throw new IOException((split?"HTDemucs Lite: требуется 2":"HTDemucs: требуется 4")+" ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
     }
     private String message(Throwable e){return e.getMessage()!=null?e.getMessage():e.getClass().getSimpleName();}
     private void progress(String id,int p,String text){

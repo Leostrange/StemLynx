@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-beta01-rc1 (build 32)
+
+- 187 JVM tests passed (12 new). Exact canonical PCM16 WAV header/length, zero placeholder, corrupt history/reference, decoder frame cap, periodic budget, nonfinite PCM, timeout boundary, recovery-state predicates, completed batch checkpoints, protected recovery models and low-memory guards.
+- Desktop ORT 1.20: SHA-256 verified real UVR Main, synthetic 88,200 frames, BALANCED+ADAPTIVE with 2 CPU threads: max reconstruction error 1 PCM16 LSB, voice projection 0.99863, background relative RMS error 0.45812 (same metrics as the earlier reference). Synthetic custom ONNX identity probe and pipeline: 8192 frames, max reconstruction error 1 LSB; incorrect channels and nonfinite graph rejected.
+- APK verified v2/v3 with original SHA-256 signing certificate 82580a09cb48a57c45606b2ca77ce1b0b7a4dc8437da40f8e41f3b14abb668aa; 16 KiB alignment verified. APK SHA-256: 65ab7c1f356415841878b6c7e4f6cfce4ef55661ba356667f218ad0789569130.
+- Real Android MediaCodec, SharedPreferences failure/recovery, SAF, UI, notification lifecycle, native memory/CPU/thermal behavior and subjective quality still require handset testing. Canonical WAV header validation is not a full audio-data checksum. Candidate only, no public release replacement.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 31)
 
 - 175 JVM tests passed (12 new). Fake HTTP connections exercise the production transfer loop: existing prefix, full-body fallback, shortened and interrupted bodies, cancellation, incorrect Content-Range/length, oversize response rollback, corrupted checksum, mirror-missing fallback, verified file reuse. Storage tests cover old staging names, recent files, active imports, symlinks, installed models, update files and exact hash-name matching.

@@ -40,8 +40,8 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     @Override protected void onStop(){handler.removeCallbacks(tick);super.onStop();}
     private boolean processing(){return jobs.state().busy()||SeparationService.activeId!=null;}
     private boolean editable(){return !busy&&!processing()&&store!=null;}
-    private boolean enoughRam(){return ModelRequirements.demucsAvailable(RunDiagnostics.memory(this).availMem);}
-    private boolean enoughSplitRam(){return ModelRequirements.splitDemucsAvailable(RunDiagnostics.memory(this).availMem);}
+    private boolean enoughRam(){android.app.ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);return ModelRequirements.demucsAvailable(m.availMem,m.lowMemory);}
+    private boolean enoughSplitRam(){android.app.ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);return ModelRequirements.splitDemucsAvailable(m.availMem,m.lowMemory);}
     private String size(long bytes){return String.format(Locale.ROOT,"%.1f МБ",bytes/1e6);}
     private ModelStore.Entry entry(String id){for(ModelStore.Entry e:entries)if(e.id.equals(id))return e;return null;}
     private void refreshLocks(){
@@ -87,11 +87,11 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         splitMemory=label("",13,WARN,true);lite.addView(splitMemory);
         if(liteInstalled){if(!liteSelected)splitSelect=action(lite,"Выбрать HTDemucs Lite",true,()->{if(enoughSplitRam())selectMode(3);});}
         else action(lite,downloadLabel(liteMissing,liteRemaining),true,()->UiMenus.confirm(this,"HTDemucs Lite","Осталось "+size(liteRemaining)+". Части скачиваются по очереди; установленные проверяются.","Продолжить",false,()->begin("HTDemucs Lite",liteRemaining,()->SplitDemucsModel.download(this,stop,this::progress)),null,null));
-        if(liteParts>0)action(lite,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs Lite?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(!SplitDemucsModel.remove(this))toast("Не удалось удалить все части");render();}},null,null));
+        if(liteParts>0)action(lite,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs Lite?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(frozenMode(3)){toast("Модель нужна для восстановления задачи");return;}if(!SplitDemucsModel.remove(this))toast("Не удалось удалить все части");render();}},null,null));
         boolean dInstalled=DemucsModel.installed(this),dSelected=dInstalled&&AppSettings.mode(prefs)==2;
         LinearLayout d=item("HTDemucs", "Одновременное разделение на ударные, бас, прочие инструменты и вокал (гибридный трансформер).", "ONNX · FP16 веса · CPU · "+size(DemucsModel.SIZE), "Ограничения: не менее 4 ГиБ доступной ОЗУ перед стартом, до 4 потоков CPU. Пик в тесте ≈ 4,56 ГиБ. Не гарантируется работа даже при прохождении проверки.",dSelected?"Выбран":dInstalled?"Установлен":"Не установлен",dSelected);
         demucsMemory=label("",13,WARN,true);d.addView(demucsMemory);
-        if(dInstalled){if(!dSelected)demucsSelect=action(d,"Выбрать HTDemucs",true,()->{if(enoughRam())selectMode(2);});action(d,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(!DemucsModel.file(this).delete())toast("Не удалось удалить модель");render();}},null,null));}
+        if(dInstalled){if(!dSelected)demucsSelect=action(d,"Выбрать HTDemucs",true,()->{if(enoughRam())selectMode(2);});action(d,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(frozenMode(2)){toast("Модель нужна для восстановления задачи");return;}if(!DemucsModel.file(this).delete())toast("Не удалось удалить модель");render();}},null,null));}
         else action(d,downloadLabel(DemucsModel.SIZE,DemucsModel.remaining(this)),true,()->UiMenus.confirm(this,"HTDemucs","Осталось "+size(DemucsModel.remaining(this))+". "+(enoughRam()?"Модель экспериментальная.":"Сейчас недостаточно ОЗУ для обработки. Скачать можно, запустить — нет."),"Продолжить",false,()->begin("HTDemucs",DemucsModel.remaining(this),()->DemucsModel.download(this,stop,this::progress)),null,null));
         section("Вокал и инструментал");
         for(int i=0;i<6;i++)modelCard(ModelCatalog.ITEMS[i],selected);
@@ -132,7 +132,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     }
     private void installedActions(LinearLayout c,ModelStore.Entry e,boolean active){
         if(!active)action(c,"Выбрать модель",true,()->{prefs.edit().putString("selectedModel",e.id).putInt("mode",0).apply();render();toast("Модель выбрана");});
-        action(c,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить модель?",e.name+" будет удалена только с устройства.","Удалить",true,()->{if(editable()){if(!store.delete(e))toast("Не удалось удалить модель");render();}},null,null));
+        action(c,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить модель?",e.name+" будет удалена только с устройства.","Удалить",true,()->{if(editable()){if(frozen(e.id)){toast("Модель нужна для восстановления задачи");return;}if(!store.delete(e))toast("Не удалось удалить модель");render();}},null,null));
     }
     private void selectMode(int mode){prefs.edit().putInt("mode",mode).apply();render();toast("Режим выбран");}
     interface Work{void run()throws Exception;}
@@ -217,7 +217,8 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         }catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}
         finally{ModelDownloadStore.releaseImport(tmp);}
     }
-    private boolean frozen(String id){RecoveryPlan p=jobs.recovery();return jobs.hasRetry()&&p!=null&&p.model.equals(id);}
+    private boolean frozen(String id){RecoveryPlan p=jobs.recovery();return jobs.hasRetry()&&p!=null&&p.usesModel(id,AppSettings.KIT_IDS);}
+    private boolean frozenMode(int mode){RecoveryPlan p=jobs.recovery();return jobs.hasRetry()&&p!=null&&p.mode==mode;}
     private void editCustom(ModelStore.Entry entry){
         if(frozen(entry.id)){toast("Сначала завершите или удалите незавершённую задачу этой модели");return;}
         if(!startTask("Параметры",0))return;

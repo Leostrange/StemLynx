@@ -5,6 +5,8 @@ final class ModelRequirements {
     static final long SPLIT_DEMUCS_MIN_AVAILABLE=2L*1024*1024*1024;
     static boolean demucsAvailable(long available){return available>=DEMUCS_MIN_AVAILABLE;}
     static boolean splitDemucsAvailable(long available){return available>=SPLIT_DEMUCS_MIN_AVAILABLE;}
+    static boolean demucsAvailable(long available,boolean low){return !low&&demucsAvailable(available);}
+    static boolean splitDemucsAvailable(long available,boolean low){return !low&&splitDemucsAvailable(available);}
     // Desktop Linux x86_64, ORT 1.20, FAST, 2 CPU threads; peak RSS, not an Android minimum.
     static int referencePeakKiB(String id){
         switch(id){

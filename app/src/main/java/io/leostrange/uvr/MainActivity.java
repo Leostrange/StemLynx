@@ -44,7 +44,7 @@ public final class MainActivity extends BaseUiActivity {
         percentage=label("",14,accent,true);statusRow.addView(percentage,new LinearLayout.LayoutParams(-2,-2));jobPanel.addView(statusRow,new LinearLayout.LayoutParams(-1,-2));
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);jobPanel.addView(progress,new LinearLayout.LayoutParams(-1,dp(12)));
         cancel=button("Отменить обработку",false);jobPanel.addView(cancel);cancel.setOnClickListener(v->{MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();if(e.busy){MixExportState.INSTANCE.cancel(e.token);syncJob();}else cancelJob();});retry=button("Восстановить задачу",true);jobPanel.addView(retry);retry.setOnClickListener(v->retryJob());
-        discard=button("Удалить незавершённую задачу",false);jobPanel.addView(discard);discard.setOnClickListener(v->{new android.app.AlertDialog.Builder(this).setMessage("Удалить сохранённое задание? Готовые дорожки и ранее экспортированные файлы останутся.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,w)->{jobs.discardRecovery();syncJob();}).show();});operation.addView(jobPanel);
+        discard=button("Удалить незавершённую задачу",false);jobPanel.addView(discard);discard.setOnClickListener(v->{UiMenus.confirm(this,"Удалить сохранённое задание?","Готовые дорожки и ранее экспортированные файлы останутся.","Удалить",true,()->{jobs.discardRecovery();syncJob();},null,null);});operation.addView(jobPanel);
         spacer(root,14);
         resultCard=card(root);resultTitle=label("Результат",19,fg,true);resultCard.addView(resultTitle);
         trackList=column();resultCard.addView(trackList,new LinearLayout.LayoutParams(-1,-2));spacer(resultCard,8);
@@ -63,7 +63,7 @@ public final class MainActivity extends BaseUiActivity {
     private void updateDemucsAvailability(){
         if(!demucs)return;
         android.app.ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);
-        boolean installed=splitDemucs?SplitDemucsModel.installed(this):DemucsModel.installed(this);ready=installed&&(splitDemucs?ModelRequirements.splitDemucsAvailable(m.availMem):ModelRequirements.demucsAvailable(m.availMem));
+        boolean installed=splitDemucs?SplitDemucsModel.installed(this):DemucsModel.installed(this);ready=installed&&(splitDemucs?ModelRequirements.splitDemucsAvailable(m.availMem,m.lowMemory):ModelRequirements.demucsAvailable(m.availMem,m.lowMemory));
         summary.setText(demucsSummary+"\n"+(installed?(ready?"":"Недостаточно ОЗУ · ")+String.format(java.util.Locale.ROOT,"%.1f / %d ГиБ доступно",m.availMem/1073741824d,splitDemucs?2:4):"Модель не установлена"));
         lastMemoryRefresh=android.os.SystemClock.elapsedRealtime();
     }
@@ -99,7 +99,7 @@ public final class MainActivity extends BaseUiActivity {
         }else cancel.setText("Отменить обработку");
         boolean recoverable=jobs.hasRetry(),showRetry=recoverable&&!busy&&!mixing;
         retry.setVisibility(showRetry?View.VISIBLE:View.GONE);discard.setVisibility(showRetry?View.VISIBLE:View.GONE);
-        if(showRetry){RecoveryPlan plan=jobs.recovery();if(plan!=null){int done=jobs.checkpoint();retry.setText(plan.batch()?"Продолжить очередь · "+done+" / "+plan.total():"Повторить разделение");}else retry.setText("Восстановить задачу");}
+        if(showRetry){RecoveryPlan plan=jobs.recovery();if(plan!=null){int done=jobs.checkpoint();retry.setText(plan.batch()?"Продолжить очередь · "+done+" / "+plan.total():"Повторить разделение");}else retry.setVisibility(View.GONE);}
         enabled(pick,!busy&&!mixing&&!recoverable);enabled(batch,!busy&&!mixing&&!recoverable&&ready);enabled(start,!busy&&!mixing&&!recoverable&&audio!=null&&ready);configure.setVisibility(!ready&&!busy?View.VISIBLE:View.GONE);
         JobStore.Result latest=jobs.result();if(latest!=null&&!latest.id.equals(shownResultId))showResult(latest);
         else if(latest==null&&shownResultId!=null){shownResultId=null;result=null;resultCard.setVisibility(View.GONE);}
@@ -203,12 +203,12 @@ public final class MainActivity extends BaseUiActivity {
     private void retryJob(){
         RecoveryPlan plan=jobs.recovery();if(plan==null){Toast.makeText(this,"Сохранённое задание повреждено",Toast.LENGTH_LONG).show();return;}
         String note=plan.batch()?"Готовые файлы будут пропущены. Если система прервала экспорт последнего файла, в папке может остаться неполная или повторная копия.":"Разделение будет запущено заново с сохранённой моделью и настройками. Промежуточные аудиоданные не используются.";
-        new android.app.AlertDialog.Builder(this).setTitle("Восстановление задачи").setMessage(note).setNegativeButton("Отмена",null).setPositiveButton("Запустить",(d,w)->{
+        UiMenus.confirm(this,"Восстановление задачи",note,"Запустить",false,()->{
             stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
             int completed=jobs.checkpoint();String id=jobs.retry();if(id==null){syncJob();return;}
             try{startForegroundService(RecoveryRequest.intent(this,id,plan,completed));}catch(Exception e){jobs.finish(id,JobLifecycle.FAILED,"Не удалось восстановить задачу: "+e.getMessage());}
             syncJob();
-        }).show();
+        },null,null);
     }
     private void cancelJob(){
         JobStore.State s=jobs.state();if(!s.busy()||s.id==null)return;
