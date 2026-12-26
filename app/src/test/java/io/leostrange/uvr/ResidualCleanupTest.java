@@ -6,7 +6,7 @@ public class ResidualCleanupTest {
         assertEquals(ResidualCleanup.Mode.OFF,ResidualCleanup.effective(ResidualCleanup.Mode.STRONG,"Drums"));
         assertEquals(ResidualCleanup.Mode.GENTLE,ResidualCleanup.effective(ResidualCleanup.Mode.GENTLE,"vocals"));
         assertEquals(ResidualCleanup.Mode.STRONG,ResidualCleanup.effective(ResidualCleanup.Mode.STRONG,"Instrumental"));
-        assertEquals(ResidualCleanup.Mode.OFF,ResidualCleanup.Mode.at(-1));assertEquals(ResidualCleanup.Mode.OFF,ResidualCleanup.Mode.at(3));
+        assertEquals(ResidualCleanup.Mode.OFF,ResidualCleanup.Mode.at(-1));assertEquals(ResidualCleanup.Mode.OFF,ResidualCleanup.Mode.at(4));
     }
     @Test public void prepareUsesCompensationAndZeroPadding(){
         float[][] mix={{1,.6f,.2f,1},{1,-.6f,-.2f,1}},primary={{.5f,.2f,.1f,.5f},{.5f,-.2f,-.1f,.5f}},tmp=new float[2][4];

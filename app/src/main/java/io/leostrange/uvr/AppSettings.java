@@ -11,12 +11,13 @@ final class AppSettings {
     static final String[] DEMUCS_QUALITY={"Быстро · 12,5% перекрытие","Баланс · 25% перекрытие","Максимум · 50% перекрытие"};
     static final String[] BACKENDS={"CPU · стабильный","XNNPACK · эксперимент"};
     static final String[] THREADS={"1","2","4","6","8","Автоматически"};
-    static final String[] CLEANUP={"Выключена","Мягкая · 35%","Усиленная · 70%"};
+    static final String[] CLEANUP={"Выключена","Мягкая · 35%","Усиленная · 70%","Адаптивная · защита инструментов"};
     static final String[] QUALITY={"Быстро · 25% перекрытие","Баланс · 50% перекрытие","Максимум · двойной анализ"};
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("MainActivity",Context.MODE_PRIVATE);}
     static int index(SharedPreferences p,String key,int fallback,int count){return Math.max(0,Math.min(count-1,p.getInt(key,fallback)));}
     static int mode(SharedPreferences p){return index(p,"mode",0,MODES.length);}
     static int quality(SharedPreferences p){return index(p,"quality",1,3);}
+    static int resource(SharedPreferences p){return index(p,"resourceProfile",0,CpuProfile.RESOURCES.length);}
     static int cleanup(SharedPreferences p){return index(p,"cleanup",0,CLEANUP.length);}
     static boolean xnnpack(SharedPreferences p){return index(p,"backend",0,BACKENDS.length)==1;}
     static int threadIndex(SharedPreferences p){return index(p,"threadIndex",5,THREADS.length);}

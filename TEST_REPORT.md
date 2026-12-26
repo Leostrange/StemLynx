@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 26)
+
+- 137 JVM tests passed (8 new): arena slot reuse/live isolation, stable assignment, limit/size/alias checks, aligned correction, opposite-phase/energy bound, instrumental mode/nonfinite, resource policy, v2 request and legacy migration.
+- Real desktop ORT 1.20 model comparison, nine pinned parts verified by SHA-256, synthetic PCM, one thread: two consecutive windows bit-exact against Build 25, arena capacity unchanged between windows. Direct buffer capacity 129,014,984 to 100,117,640 bytes (22.4% lower); peak live slot capacity 72,592,520 bytes. Not process RSS/PSS and not an Android benchmark.
+- Economy profile explicitly overrides CPU thread count only, retaining chosen model and quality. Lite automatic 1 thread below 3.5 GiB, manual selection unchanged in auto. Additional adaptive MDX cleanup bounds local correction; real-world listening/quality not tested.
+- Models-v1 mirror requests returned HTTP 404 in this environment; pinned source fallback provided files matching expected checksums. No model/release changes.
+- APK signed with previous certificate, v2/v3 and 16 KiB alignment verified. Build 26 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 25)
 
 - 129 JVM tests passed (9 new): single/batch frozen request round trips, validation/truncated/trailing data, sequential checkpoints, resume skips confirmed files, failure not confirmed, low-memory auto CPU policy, interrupted lifecycle.

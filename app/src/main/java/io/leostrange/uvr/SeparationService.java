@@ -89,14 +89,14 @@ public final class SeparationService extends Service {
         try{
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
             boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false),splitDemucs=demucs&&request.getBooleanExtra("splitDemucs",false);
-            int requestedThreads=request.getIntExtra("threads",0);
+            int requestedThreads=request.getIntExtra("threads",0),resource=request.getIntExtra("resource",0);
             ActivityManager.MemoryInfo initialMemory=RunDiagnostics.memory(this);
-            int initialThreads=CpuProfile.choose(requestedThreads,Runtime.getRuntime().availableProcessors(),initialMemory.availMem,demucs,initialMemory.lowMemory);
+            int initialThreads=CpuProfile.chooseResource(requestedThreads,Runtime.getRuntime().availableProcessors(),initialMemory.availMem,demucs,splitDemucs,initialMemory.lowMemory,resource);
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
             trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(initialThreads,4):initialThreads,quality.name());
             final RunDiagnostics log=trace;
-            log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" preflight="+initialThreads,true);
+            log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" preflight="+initialThreads+" resource="+(resource==1?"economy":"auto"),true);
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
             ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
             if(demucs){
@@ -118,7 +118,7 @@ public final class SeparationService extends Service {
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
             if(demucs)checkDemucsMemory(splitDemucs);
             ActivityManager.MemoryInfo inferenceMemory=RunDiagnostics.memory(this);
-            final int threads=CpuProfile.choose(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,inferenceMemory.lowMemory);
+            final int threads=CpuProfile.chooseResource(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,splitDemucs,inferenceMemory.lowMemory,resource);
             log.event("inference_threads="+threads+" low_memory="+inferenceMemory.lowMemory,true);
             Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);report.update(v,s);}};
             final boolean requestedXnnpack=request.getBooleanExtra("xnnpack",false);
@@ -130,7 +130,7 @@ public final class SeparationService extends Service {
             long inferenceStart=SystemClock.elapsedRealtime();boolean usedXnnpack=false;
             String[] stems;
             if(demucs){
-                if(splitDemucs)SplitDemucsSeparator.run(SplitDemucsModel.folder(this),pcm,samples,out,threads,quality,stop,callback);else DemucsSeparator.run(DemucsModel.file(this),pcm,samples,out,threads,quality,stop,callback);stems=DemucsSeparator.STEMS.clone();
+                if(splitDemucs)SplitDemucsSeparator.run(SplitDemucsModel.folder(this),pcm,samples,out,threads,quality,stop,callback,(allocated,peak)->log.event("lite_arena_allocated_bytes="+allocated+" peak_live_slot_bytes="+peak,true));else DemucsSeparator.run(DemucsModel.file(this),pcm,samples,out,threads,quality,stop,callback);stems=DemucsSeparator.STEMS.clone();
             }else if(four){
                 File[] paths=new File[3];ModelConfig[] configs=new ModelConfig[3];
                 for(int i=0;i<3;i++){paths[i]=kit[i].file;configs[i]=kit[i].config;}

@@ -8,7 +8,7 @@ import java.util.*;
 
 public final class SettingsActivity extends BaseUiActivity {
     private SharedPreferences prefs;private JobStore jobs;
-    private DropdownField mode,quality,threads,cleanup,backend;private LinearLayout backendPanel;private TextView modelInfo,lockInfo,qualityInfo,cleanupInfo,backendInfo,threadInfo;private Button catalog;private LinearLayout cleanupPanel;private boolean cleanupSupported;
+    private DropdownField mode,quality,threads,cleanup,backend,resource;private LinearLayout backendPanel;private TextView modelInfo,lockInfo,qualityInfo,cleanupInfo,backendInfo,threadInfo;private Button catalog;private LinearLayout cleanupPanel;private boolean cleanupSupported;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,800);}};
     @Override public void onCreate(Bundle b){
@@ -24,10 +24,13 @@ public final class SettingsActivity extends BaseUiActivity {
         cleanupPanel=column();cleanupPanel.addView(label("Очистка остаточного вокала",14,muted,false));
         cleanup=new DropdownField(this);cleanup.setItems(AppSettings.CLEANUP);cleanup.setSelection(AppSettings.cleanup(prefs));cleanupPanel.addView(cleanup);
         cleanup.setOnSelectionChanged(i->prefs.edit().putInt("cleanup",i).apply());
-        cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции, не обещанный процент удаления голоса. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);spacer(engine,8);
+        cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная ограничивает коррекцию по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);spacer(engine,8);
         engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
         threads.setOnSelectionChanged(i->{prefs.edit().putInt("threadIndex",CpuProfile.savedThreadIndex(i,AppSettings.mode(prefs)>=2)).apply();updateComputeInfo();});
         threadInfo=label("",12,muted,false);engine.addView(threadInfo);
+        spacer(engine,8);engine.addView(label("Профиль ресурсов",14,muted,false));resource=new DropdownField(this);resource.setItems(CpuProfile.RESOURCES);resource.setSelection(AppSettings.resource(prefs));engine.addView(resource);
+        resource.setOnSelectionChanged(i->{prefs.edit().putInt("resourceProfile",i).apply();updateComputeInfo();refresh();});
+        engine.addView(label("Экономный ограничивает вычисления одним потоком, не меняя модель и качество. Возможна более медленная обработка.",12,muted,false));
         spacer(engine,10);backendPanel=column();backendPanel.addView(label("Вычислительный профиль",14,muted,false));
         backend=new DropdownField(this);backend.setItems(AppSettings.BACKENDS);backend.setSelection(AppSettings.xnnpack(prefs)?1:0);backendPanel.addView(backend);
         backend.setOnSelectionChanged(i->prefs.edit().putInt("backend",i).apply());
@@ -49,7 +52,7 @@ public final class SettingsActivity extends BaseUiActivity {
         boolean processing=jobs.state().busy()||SeparationService.activeId!=null;
         lockInfo.setVisibility(processing?View.VISIBLE:View.GONE);lockInfo.setText(processing?"Идёт разделение. Изменения моделей доступны после завершения.":"");
         backend.setEnabled(!processing&&AppSettings.mode(prefs)<2);updateComputeInfo();
-        mode.setEnabled(!processing);quality.setEnabled(!processing);threads.setEnabled(!processing);cleanup.setEnabled(!processing&&cleanupSupported);
+        mode.setEnabled(!processing);quality.setEnabled(!processing);threads.setEnabled(!processing&&AppSettings.resource(prefs)==0);resource.setEnabled(!processing);cleanup.setEnabled(!processing&&cleanupSupported);
     }
     private void updateCompute(){
         boolean demucs=AppSettings.mode(prefs)>=2;
@@ -63,7 +66,7 @@ public final class SettingsActivity extends BaseUiActivity {
     private void updateComputeInfo(){
         boolean demucs=AppSettings.mode(prefs)>=2;
         android.app.ActivityManager.MemoryInfo memory=RunDiagnostics.memory(this);
-        int effective=CpuProfile.choose(AppSettings.requestedThreads(prefs),Runtime.getRuntime().availableProcessors(),memory.availMem,demucs,memory.lowMemory);
+        int effective=CpuProfile.chooseResource(AppSettings.requestedThreads(prefs),Runtime.getRuntime().availableProcessors(),memory.availMem,demucs,AppSettings.mode(prefs)==3,memory.lowMemory,AppSettings.resource(prefs));
         threadInfo.setText("Оценка: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока в зависимости от ОЗУ и CPU."));
     }
     private void refreshModel(){
@@ -75,7 +78,7 @@ public final class SettingsActivity extends BaseUiActivity {
             cleanupSupported=m==0&&chosen!=null&&ResidualCleanup.supports(chosen.config.stem);
             cleanupPanel.setVisibility(m==0?View.VISIBLE:View.GONE);
             cleanup.setSelection(AppSettings.cleanup(prefs));cleanup.setEnabled(cleanupSupported&&!jobs.state().busy()&&SeparationService.activeId==null);
-            cleanupInfo.setText(cleanupSupported?"Повторный анализ инструментала той же моделью. 35/70% — доля коррекции, не обещанный процент удаления голоса. Медленнее; возможно ослабление инструментов.":"Доступна только для моделей вокал / инструментал.");
+            cleanupInfo.setText(cleanupSupported?"Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная ограничивает коррекцию по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.":"Доступна только для моделей вокал / инструментал.");
         }catch(Exception e){modelInfo.setText("Модели недоступны");cleanupSupported=false;cleanup.setEnabled(false);cleanupPanel.setVisibility(View.GONE);}
     }
     private void updateQuality(){
@@ -93,5 +96,5 @@ public final class SettingsActivity extends BaseUiActivity {
         Button close=button("Закрыть",false);body.addView(close);close.setOnClickListener(v->dialog.dismiss());dialog.setContentView(body);dialog.show();
         android.view.Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));w.setDimAmount(.22f);w.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32)),Math.min(dp(620),(int)(getResources().getDisplayMetrics().heightPixels*.83f)));}
     }
-    @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();if(cleanup!=null)cleanup.dismiss();if(backend!=null)backend.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
+    @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();if(cleanup!=null)cleanup.dismiss();if(backend!=null)backend.dismiss();if(resource!=null)resource.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
 }

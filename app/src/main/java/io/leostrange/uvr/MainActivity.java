@@ -75,6 +75,7 @@ public final class MainActivity extends BaseUiActivity {
             String name=splitDemucs?"4 дорожки · HTDemucs Lite (эксперимент)":demucs?"4 дорожки · HTDemucs (эксперимент)":four?"4 дорожки · Kuielab B":selectedModel==null?"2 дорожки · модель не выбрана":"2 дорожки · "+selectedModel.name.replaceFirst("\\.onnx$","");
             summary.setText(name+"\n"+(demucs?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY)[AppSettings.quality(prefs)]+(!four&&!demucs&&selectedModel!=null&&ResidualCleanup.supports(selectedModel.config.stem)&&AppSettings.cleanup(prefs)>0?"\nОчистка вокала: "+AppSettings.CLEANUP[AppSettings.cleanup(prefs)]:""));
             if(demucs){demucsSummary=summary.getText().toString();updateDemucsAvailability();}
+            if(AppSettings.resource(prefs)==1){summary.append("\nПрофиль ресурсов: экономный · 1 поток");if(demucs)demucsSummary+="\nПрофиль ресурсов: экономный · 1 поток";}
             configure.setText("Открыть каталог моделей");
         }catch(Exception e){ready=false;summary.setText("Модели недоступны: "+e.getMessage());}
         syncJob();
@@ -181,7 +182,7 @@ public final class MainActivity extends BaseUiActivity {
         return new Intent(this,SeparationService.class).setAction(SeparationService.START)
             .putExtra("job",id).putExtra("source",title).putExtra("four",four).putExtra("demucs",demucs).putExtra("splitDemucs",splitDemucs)
             .putExtra("model",selectedModel==null?"":selectedModel.id)
-            .putExtra("reference",prefs.getBoolean("keepReference",true)).putExtra("xnnpack",AppSettings.xnnpack(prefs)).putExtra("quality",AppSettings.quality(prefs)).putExtra("cleanup",AppSettings.cleanup(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs));
+            .putExtra("reference",prefs.getBoolean("keepReference",true)).putExtra("xnnpack",AppSettings.xnnpack(prefs)).putExtra("quality",AppSettings.quality(prefs)).putExtra("cleanup",AppSettings.cleanup(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs)).putExtra("resource",AppSettings.resource(prefs));
     }
     private void beginWithPermission(){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("askedNotifications",false)){

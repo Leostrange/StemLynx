@@ -101,7 +101,8 @@ final class Separator {
                             infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop);
                             AudioDecode.check(stop);
                             dsp.inverse(prediction,correction);
-                            ResidualCleanup.apply(stem,correction,cleanup.strength,vocals);
+                            if(cleanup==ResidualCleanup.Mode.ADAPTIVE)ResidualCleanup.applyAdaptive(mix,stem,correction,(int)(from-start),(int)(to-start),cfg.compensation,vocals);
+                            else ResidualCleanup.apply(stem,correction,cleanup.strength,vocals);
                         }
                         for(int i=0;i<chunk;i++){
                             float w=window[i];weights[i]+=w;
