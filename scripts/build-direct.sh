@@ -21,7 +21,7 @@ echo "4f5e2c9b6e3f1a82d2d7d619b118265aa311dfed5f60a12c01d1283bebcd5adc  $D/jump3
 MP3_JAR="${STEMLYNX_MP3_JAR:-$D/jump3r.jar}"
 mkdir -p "$OUT/codec-assets/third_party"
 cp "$D/jump3r-sources.jar" "$OUT/codec-assets/third_party/jump3r-1.0.6-sources.jar"
-sed 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.leostrange.uvr" android:versionCode="21" android:versionName="0.5.0-alpha01"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>#' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+sed 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.leostrange.uvr" android:versionCode="22" android:versionName="0.5.0-alpha01"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>#' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 rm -f "$OUT/res.zip" "$OUT/base.apk" "$OUT/code.jar" "$OUT/unsigned.apk" "$OUT/aligned.apk"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$A" --manifest "$OUT/AndroidManifest.xml" -A app/src/main/assets -A "$OUT/codec-assets" --java "$OUT/generated" -o "$OUT/base.apk" "$OUT/res.zip"
@@ -37,6 +37,6 @@ KEY="${UVR_DEBUG_KEYSTORE:-$OUT/debug.jks}"
 if [[ ! -f "$KEY" ]]; then
   keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=StemLynx,C=US'
 fi
-"$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --out "$OUT/StemLynx-0.5.0-alpha01-build21-arm64.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --verbose "$OUT/StemLynx-0.5.0-alpha01-build21-arm64.apk"
-"$BT/zipalign" -c -P 16 4 "$OUT/StemLynx-0.5.0-alpha01-build21-arm64.apk"
+"$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android --out "$OUT/StemLynx-0.5.0-alpha01-build22-arm64.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose "$OUT/StemLynx-0.5.0-alpha01-build22-arm64.apk"
+"$BT/zipalign" -c -P 16 4 "$OUT/StemLynx-0.5.0-alpha01-build22-arm64.apk"

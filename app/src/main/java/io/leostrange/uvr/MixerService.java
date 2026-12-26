@@ -97,7 +97,19 @@ public final class MixerService extends Service {
                 if(track==null){
                     s=state.snapshot();if(!s.playing)continue;epoch=s.revision;base=next=s.position;
                     if(next>=LoopRange.limit(s.loop,s.loopEnd,r.frames)){if(s.loop)state.loopBack(r.id,epoch);else state.ended(r.id,epoch);continue;}
-                    for(RandomAccessFile f:in)f.seek(44+next*4);if(original!=null)original.seek(44+next*4);dsp.reset();track=createTrack();track.play();pending=offset=0;
+                    MixDsp.Spec startSpec=s.spec();dsp.update(startSpec);dsp.reset();
+                    // Warm stateful effects using at most 250 ms of earlier PCM, without playing it.
+                    long warm=!s.original&&startSpec.hasHistory()?Math.max(0,next-11025):next;
+                    for(RandomAccessFile f:in)f.seek(44+warm*4);
+                    while(warm<next&&!closing.get()){
+                        int n=(int)Math.min(1024,next-warm);
+                        for(int k=0;k<in.length;k++)in[k].readFully(data[k],0,n*4);
+                        dsp.mix(data,mixed,n*2,warm,r.frames);warm+=n;
+                    }
+                    if(closing.get())break;
+                    for(RandomAccessFile f:in)f.seek(44+next*4);if(original!=null)original.seek(44+next*4);
+                    MixerState.Snapshot live=state.snapshot();if(!live.playing||live.revision!=epoch||!r.id.equals(live.id))continue;
+                    track=createTrack();track.play();pending=offset=0;
                 }
                 long end=LoopRange.limit(s.loop,s.loopEnd,r.frames);
                 if(pending==0&&next<end){

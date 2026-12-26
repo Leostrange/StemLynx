@@ -53,8 +53,8 @@ final class MixRenderer {
     private static final class Pass {long clipped;double peak;}
     private static Pass pass(RandomAccessFile[] in,byte[][] sources,short[] mixed,MixRange range,MixDsp.Spec spec,PcmSink sink,double scale,AtomicBoolean stop,Progress progress)throws IOException{
         MixDsp.Processor processor=new MixDsp.Processor(spec);Pass result=new Pass();
-        // Preserve filter history and full-track fades. Without EQ no prefix is needed.
-        long readStart=spec.hasEq()?0:range.start;for(RandomAccessFile f:in)f.seek(44+readStart*4);
+        // Preserve filter and dynamics history and full-track fades.
+        long readStart=spec.hasHistory()?0:range.start;for(RandomAccessFile f:in)f.seek(44+readStart*4);
         int last=-1;
         for(long pos=readStart;pos<range.end;){
             check(stop);long boundary=pos<range.start?range.start:range.end;int count=(int)Math.min(BLOCK,boundary-pos);

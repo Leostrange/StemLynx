@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 22)
+
+- 105 JVM tests passed (8 new): instantaneous stereo-linked limiting, compressor attack/steady/release, reconfiguration, block continuity, exact cropped export with dynamics history and normalized ceiling, v3/v2 preset compatibility, per-result state/reset, invalid mode.
+- Shared DSP, optional compressor/limiter default off. Normalization after master dynamics; sample peak, not true peak. One reusable master preset stored in app preferences.
+- Playback seeks/loops warm up stateful effects using at most 250 ms previous PCM; no gapless claim. Full export retains entire filter/dynamics history. Android UI/AudioTrack and runtime CPU/RAM not tested.
+- SDK 35 package signed with previous certificate and v2/v3 signature; 16 KiB alignment verified. Build 22 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 21)
 
 - 97 JVM tests passed (7 new): exact neutral/effected crop, pre-clamp normalization, selected-range peak, boost cap/silence, invalid range, analysis cancellation, meter decay/latch.

@@ -32,7 +32,7 @@ public final class MixExportService extends Service {
             JobStore jobs=new JobStore(this);JobStore.Result r=jobs.result();float[] gains=intent.getFloatArrayExtra("gains");boolean[] selected=intent.getBooleanArrayExtra("selected");ExportFormat format=ExportFormat.at(intent.getIntExtra("format",0));
             if(tree==null||r==null||!r.id.equals(state.snapshot().job)||jobs.state().busy()||SeparationService.activeId!=null||(gains==null)==(selected==null)||gains!=null&&gains.length!=r.files.length||selected!=null&&selected.length!=r.files.length)throw new IOException("Исходные дорожки недоступны");
             MixDsp.Spec spec=null;
-            if(selected==null){float[] pan=intent.getFloatArrayExtra("pan"),eq=intent.getFloatArrayExtra("eq");spec=pan==null&&eq==null?MixDsp.Spec.neutral(gains):new MixDsp.Spec(gains,pan,eq,intent.getLongExtra("fadeIn",0),intent.getLongExtra("fadeOut",0));}
+            if(selected==null){float[] pan=intent.getFloatArrayExtra("pan"),eq=intent.getFloatArrayExtra("eq");spec=pan==null&&eq==null?MixDsp.Spec.neutral(gains):new MixDsp.Spec(gains,pan,eq,intent.getLongExtra("fadeIn",0),intent.getLongExtra("fadeOut",0),intent.getIntExtra("compressor",0),intent.getBooleanExtra("limiter",false));}
             final MixDsp.Spec frozen=spec;
             final MixRange range=selected==null?new MixRange(intent.getLongExtra("rangeStart",0),intent.getLongExtra("rangeEnd",r.frames),r.frames,intent.getBooleanExtra("normalize",false)):MixRange.full(r.frames);
             wakeLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"StemLynx:MixExport");wakeLock.setReferenceCounted(false);wakeLock.acquire(60L*60*1000);
