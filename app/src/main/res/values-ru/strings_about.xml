@@ -31,7 +31,7 @@
   <string name="updates_error">Не удалось проверить обновления: %1$s</string>
   <string name="updates_network_hint">Проверьте подключение к сети и попробуйте ещё раз.</string>
   <string name="updates_downloading">Скачивание… %1$d%%</string>
-  <string name="changelog_042">0.5.0 Alpha 02 — раздел «О приложении», сведения о разработчике, проверка обновлений и история изменений.</string>
+  <string name="changelog_042">0.5.0 Alpha 01 (сборка 9) — раздел «О приложении», сведения о разработчике, проверка обновлений и история изменений.</string>
   <string name="changelog_041">0.5.0 Alpha 01 — экспериментальный HTDemucs, четыре дорожки.\n\n0.4.1 Alpha — название и иконка StemLynx.\n\n0.4.0 Alpha — многодорожечный микшер и WAV-экспорт.</string>
   <string name="about_back">‹ Назад</string>
   <string name="updates_stable_only">Проверяются только стабильные релизы.</string>

@@ -14,18 +14,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class AboutActivity extends BaseUiActivity{
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicBoolean stop=new AtomicBoolean();
-    private String version;private TextView status;private Button check,download,release;private ProgressBar progress;private GithubUpdates.Release available;private boolean busy,installRequested,apkReady;
+    private String version,displayVersion;private TextView status;private Button check,download,release;private ProgressBar progress;private GithubUpdates.Release available;private boolean busy,installRequested,apkReady;
     private static final int INSTALL_PERMISSION=71;
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){version="?";}
+        super.onCreate(b);try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);version=info.versionName;displayVersion=version+" ("+(Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode)+")";}catch(Exception e){version="?";displayVersion=version;}
         LinearLayout root=root();header(root,getString(R.string.about_title),getString(R.string.about_back),this::finish);
-        LinearLayout app=card(root);LinearLayout identity=row();ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_launcher);identity.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));LinearLayout labels=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);identity.addView(labels,lp);labels.addView(label("StemLynx",22,fg,true));labels.addView(label(getString(R.string.about_version,version),13,muted,false));app.addView(identity);
+        LinearLayout app=card(root);LinearLayout identity=row();ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_launcher);identity.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));LinearLayout labels=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);identity.addView(labels,lp);labels.addView(label("StemLynx",22,fg,true));labels.addView(label(getString(R.string.about_version,displayVersion),13,muted,false));app.addView(identity);
         spacer(app,8);app.addView(label(getString(R.string.about_app_desc),15,fg,false));app.addView(label(getString(R.string.about_app_desc2),13,muted,false));
         contact(app,getString(R.string.about_source_code),GithubUpdates.REPO);contact(app,getString(R.string.about_changelog),GithubUpdates.RELEASES);
         spacer(root,14);LinearLayout developer=card(root);developer.addView(label(getString(R.string.about_developer_title),19,fg,true));developer.addView(label("Leostrange",16,fg,true));developer.addView(label(getString(R.string.about_developer_bio),14,muted,false));
         Button support=button(getString(R.string.about_buy_coffee),true);developer.addView(support);support.setOnClickListener(v->support());
         contact(developer,"GitHub · Leostrange",AboutData.CONTACTS[0]);contact(developer,getString(R.string.about_telegram_group),AboutData.CONTACTS[1]);contact(developer,AboutData.CONTACTS[2].substring(7),AboutData.CONTACTS[2]);contact(developer,AboutData.CONTACTS[3].substring(7),AboutData.CONTACTS[3]);
-        spacer(root,14);LinearLayout updates=card(root);updates.addView(label(getString(R.string.updates_title),19,fg,true));updates.addView(label(getString(R.string.updates_current,version),14,muted,false));updates.addView(label(getString(R.string.updates_stable_only),12,muted,false));
+        spacer(root,14);LinearLayout updates=card(root);updates.addView(label(getString(R.string.updates_title),19,fg,true));updates.addView(label(getString(R.string.updates_current,displayVersion),14,muted,false));updates.addView(label(getString(R.string.updates_stable_only),12,muted,false));
         status=label("",14,accent,false);updates.addView(status);status.setVisibility(View.GONE);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);updates.addView(progress,new LinearLayout.LayoutParams(-1,dp(12)));progress.setVisibility(View.GONE);
         download=button(getString(R.string.updates_download_apk),true);updates.addView(download);download.setVisibility(View.GONE);download.setOnClickListener(v->{if(apkReady)install();else download();});

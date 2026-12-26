@@ -1,4 +1,4 @@
-# Verification — StemLynx 0.5.0-alpha02 (build 9)
+# Verification — StemLynx 0.5.0-alpha01 (build 9)
 
 - APK built with SDK 35, signature v2/v3 and 16 KiB alignment verified.
 - 23 JVM tests passed including numeric version comparison and release-note cleanup.

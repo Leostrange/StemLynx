@@ -1,4 +1,4 @@
-# StemLynx — Android AI audio separation (0.5.0-alpha02)
+# StemLynx — Android AI audio separation (0.5.0-alpha01, build 9)
 
 <p align="center"><img src="app/src/main/res/drawable-nodpi/ic_launcher.png" width="200" height="200" alt="StemLynx logo"></p>
 
@@ -8,7 +8,7 @@ https://github.com/Anjok07/ultimatevocalremovergui/tree/v6.0.3
 
 [APK и релизы](https://github.com/Leostrange/StemLynx/releases) · [Каталог моделей](models/catalog.json)
 
-## Обновление 0.5.0-alpha02 — О приложении
+## Обновление 0.5.0-alpha01 (сборка 9) — О приложении
 
 - Внизу настроек добавлен раздел «О приложении»: версия из PackageManager, описание, GitHub, контакты разработчика, добровольная поддержка и копирование реквизитов.
 - Русские и английские ресурсы раздела (язык системы), без дублирования действий в корне настроек.
