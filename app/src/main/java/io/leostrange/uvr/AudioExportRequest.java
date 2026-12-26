@@ -6,6 +6,12 @@ import android.net.Uri;
 /** Shared folder permission and foreground-start handling for stem and mix export. */
 final class AudioExportRequest {
     static String start(Activity activity,String job,Intent data,float[] gains,boolean[] selected,ExportFormat format){
+        return startInternal(activity,job,data,gains,selected,format,null);
+    }
+    static String startMix(Activity activity,String job,Intent data,MixDsp.Spec spec,ExportFormat format){
+        return startInternal(activity,job,data,spec==null?null:spec.gains,null,format,spec);
+    }
+    private static String startInternal(Activity activity,String job,Intent data,float[] gains,boolean[] selected,ExportFormat format,MixDsp.Spec spec){
         JobStore jobs=new JobStore(activity);JobStore.Result r=jobs.result();
         if(data==null||data.getData()==null||job==null||r==null||!job.equals(r.id)||jobs.state().busy()||SeparationService.activeId!=null)return "Исходные дорожки изменились";
         if((gains==null)==(selected==null)||gains!=null&&gains.length!=r.files.length||selected!=null&&selected.length!=r.files.length)return "Неверный выбор дорожек";
@@ -21,6 +27,7 @@ final class AudioExportRequest {
         }catch(SecurityException ignored){}
         Intent start=new Intent(activity,MixExportService.class).setAction(MixExportService.START).setData(tree).addFlags(flags)
             .putExtra("token",token).putExtra("gains",gains).putExtra("selected",selected).putExtra("format",format.ordinal()).putExtra("release",release);
+        if(spec!=null)start.putExtra("pan",spec.pan).putExtra("eq",spec.eq).putExtra("fadeIn",spec.fadeIn).putExtra("fadeOut",spec.fadeOut);
         try{activity.startForegroundService(start);}catch(Exception e){
             if(release!=0)try{activity.getContentResolver().releasePersistableUriPermission(tree,release);}catch(Exception ignored){}
             String message="Не удалось запустить экспорт: "+e.getMessage();exports.finish(token,false,message);return message;

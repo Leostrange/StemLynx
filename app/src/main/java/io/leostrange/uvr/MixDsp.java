@@ -1,0 +1,68 @@
+package io.leostrange.uvr;
+
+import java.util.Arrays;
+
+/** Shared real-time/offline DSP. Neutral controls use the existing exact PCM mixer. */
+final class MixDsp {
+    static final int RATE=44100,MAX_FADE=5*RATE;
+    static final class Spec {
+        final float[] gains,pan,eq;final long fadeIn,fadeOut;
+        Spec(float[] gains,float[] pan,float[] eq,long fadeIn,long fadeOut){
+            if(gains==null||pan==null||eq==null||pan.length!=gains.length||eq.length!=gains.length*3||fadeIn<0||fadeOut<0||fadeIn>MAX_FADE||fadeOut>MAX_FADE)throw new IllegalArgumentException("Invalid mixer controls");
+            this.gains=gains.clone();this.pan=pan.clone();this.eq=eq.clone();this.fadeIn=fadeIn;this.fadeOut=fadeOut;
+            for(float x:gains)if(!Float.isFinite(x)||x<0||x>1)throw new IllegalArgumentException("Invalid gain");
+            for(float x:pan)if(!Float.isFinite(x)||x< -1||x>1)throw new IllegalArgumentException("Invalid balance");
+            for(float x:eq)if(!Float.isFinite(x)||x< -12||x>12)throw new IllegalArgumentException("Invalid EQ");
+        }
+        static Spec neutral(float[] gains){return new Spec(gains,new float[gains.length],new float[gains.length*3],0,0);}
+        boolean neutral(){if(fadeIn!=0||fadeOut!=0)return false;for(float x:pan)if(x!=0)return false;for(float x:eq)if(x!=0)return false;return true;}
+    }
+    static double fade(long frame,long frames,long in,long out){
+        double v=1;
+        if(in>0)v=Math.min(v,frame/(double)Math.max(1,Math.min(frames,in)-1));
+        if(out>0)v=Math.min(v,(frames-1-frame)/(double)Math.max(1,Math.min(frames,out)-1));
+        return Math.max(0,Math.min(1,v));
+    }
+    static final class Processor {
+        private Spec spec;private final Biquad[][] filters;private final int count;
+        Processor(Spec initial){count=initial.gains.length;filters=new Biquad[count*2][3];update(initial);}
+        void update(Spec next){
+            if(next.gains.length!=count)throw new IllegalArgumentException("Track count changed");
+            for(int i=0;i<count;i++)for(int b=0;b<3;b++)if(spec==null||spec.eq[i*3+b]!=next.eq[i*3+b]){
+                for(int c=0;c<2;c++)filters[i*2+c][b]=next.eq[i*3+b]==0?null:Biquad.at(b,next.eq[i*3+b]);
+            }
+            spec=next;
+        }
+        void reset(){for(Biquad[] channel:filters)for(Biquad b:channel)if(b!=null)b.reset();}
+        int mix(byte[][] sources,short[] out,int samples,long start,long total){
+            if(spec.neutral())return PcmMixer.mix(sources,spec.gains,out,samples);
+            int clipped=0;
+            for(int j=0;j<samples;j++){
+                int c=j&1,k=j*2;double sum=0;
+                for(int i=0;i<count;i++){
+                    byte[] src=sources[i];double x=(short)((src[k]&255)|(src[k+1]<<8));
+                    for(Biquad b:filters[i*2+c])if(b!=null)x=b.run(x);
+                    float pan=spec.pan[i];double balance=c==0?(pan>0?1-pan:1):(pan<0?1+pan:1);
+                    sum+=x*spec.gains[i]*balance;
+                }
+                sum*=fade(start+j/2,total,spec.fadeIn,spec.fadeOut);long v=Math.round(sum);
+                if(v>32767||v< -32768)clipped++;out[j]=(short)Math.max(-32768,Math.min(32767,v));
+            }
+            return clipped;
+        }
+    }
+    /** RBJ low shelf (200 Hz), peaking band (1 kHz, Q=.8), high shelf (5 kHz). */
+    private static final class Biquad {
+        final double b0,b1,b2,a1,a2;double z1,z2;
+        Biquad(double b0,double b1,double b2,double a0,double a1,double a2){this.b0=b0/a0;this.b1=b1/a0;this.b2=b2/a0;this.a1=a1/a0;this.a2=a2/a0;}
+        void reset(){z1=z2=0;}
+        double run(double x){double y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;return y;}
+        static Biquad at(int band,float db){
+            double A=Math.pow(10,db/40d),w=2*Math.PI*(band==0?200:band==1?1000:5000)/RATE,c=Math.cos(w),s=Math.sin(w);
+            if(band==1){double alpha=s/(2*.8);return new Biquad(1+alpha*A,-2*c,1-alpha*A,1+alpha/A,-2*c,1-alpha/A);}
+            double beta=2*Math.sqrt(A)*s/Math.sqrt(2);
+            if(band==0)return new Biquad(A*((A+1)-(A-1)*c+beta),2*A*((A-1)-(A+1)*c),A*((A+1)-(A-1)*c-beta),(A+1)+(A-1)*c+beta,-2*((A-1)+(A+1)*c),(A+1)+(A-1)*c-beta);
+            return new Biquad(A*((A+1)+(A-1)*c+beta),-2*A*((A-1)+(A+1)*c),A*((A+1)+(A-1)*c-beta),(A+1)-(A-1)*c+beta,2*((A-1)-(A+1)*c),(A+1)-(A-1)*c-beta);
+        }
+    }
+}

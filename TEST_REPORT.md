@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 20)
+
+- 90 JVM tests passed (10 new): neutral PCM exact match, stereo balance, fade edges, mid EQ boost/cut, filter state across blocks, processed WAV parity, new/legacy preset, loop state and clipping without wrap.
+- Shared bounded-block DSP used for mix preview and WAV/FLAC/MP3 export. Left/right balance attenuates the opposite stereo channel; three RBJ biquads per channel, flat bypass, ±12 dB; linear full-track fades. Original A/B and separate-stem export bypass effects.
+- Optional repeat range >=0.25 s; transport restarts at range start. No claim of gapless playback. Filter history resets on seek / loop restart; first transient may differ from full offline render. Loop not included in exported mix.
+- Saved preset version 2 extends legacy version 1. Effects are frozen at export initiation. No physical Android testing or CPU benchmark, no measured transition duration.
+- SDK 35 package signed with previous certificate; v2/v3 and 16 KiB alignment verified. Build 20 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 19)
 
 - 80 JVM tests passed (9 new): per-result mixer preset round-trip, bad metadata/gain rejection, per-result isolation and source-switch revision/position, exact synthetic original PCM16 conversion, cancellation/length validation, history search and sort.

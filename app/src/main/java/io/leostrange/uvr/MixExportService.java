@@ -31,12 +31,15 @@ public final class MixExportService extends Service {
             if(Build.VERSION.SDK_INT>=29)startForeground(NOTICE,notice(true,"Подготовка экспорта…",0),ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);else startForeground(NOTICE,notice(true,"Подготовка экспорта…",0));
             JobStore jobs=new JobStore(this);JobStore.Result r=jobs.result();float[] gains=intent.getFloatArrayExtra("gains");boolean[] selected=intent.getBooleanArrayExtra("selected");ExportFormat format=ExportFormat.at(intent.getIntExtra("format",0));
             if(tree==null||r==null||!r.id.equals(state.snapshot().job)||jobs.state().busy()||SeparationService.activeId!=null||(gains==null)==(selected==null)||gains!=null&&gains.length!=r.files.length||selected!=null&&selected.length!=r.files.length)throw new IOException("Исходные дорожки недоступны");
+            MixDsp.Spec spec=null;
+            if(selected==null){float[] pan=intent.getFloatArrayExtra("pan"),eq=intent.getFloatArrayExtra("eq");spec=pan==null&&eq==null?MixDsp.Spec.neutral(gains):new MixDsp.Spec(gains,pan,eq,intent.getLongExtra("fadeIn",0),intent.getLongExtra("fadeOut",0));}
+            final MixDsp.Spec frozen=spec;
             wakeLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"StemLynx:MixExport");wakeLock.setReferenceCounted(false);wakeLock.acquire(60L*60*1000);
-            worker=new Thread(()->render(token,tree,release,r,gains,selected,format,stop),"stem-mix-export");worker.start();
+            worker=new Thread(()->render(token,tree,release,r,frozen,selected,format,stop),"stem-mix-export");worker.start();
         }catch(Exception e){release(tree,release);finish(token,false,"Экспорт: "+message(e));}
         return START_NOT_STICKY;
     }
-    private void render(String token,Uri tree,int release,JobStore.Result r,float[] gains,boolean[] selected,ExportFormat format,AtomicBoolean stop){
+    private void render(String token,Uri tree,int release,JobStore.Result r,MixDsp.Spec spec,boolean[] selected,ExportFormat format,AtomicBoolean stop){
         Uri dest=null;boolean success=false;String text;int completed=0;long clipped=0;
         try{
             MixRenderer.check(stop);
@@ -54,7 +57,7 @@ public final class MixExportService extends Service {
                 final int index=completed;
                 try(OutputStream out=getContentResolver().openOutputStream(dest,"w")){
                     if(out==null)throw new IOException("Файл не открыт");
-                    clipped+=ExportCodec.encode(selected==null?r.files:new File[]{r.files[i]},r.frames,selected==null?gains:new float[]{1},out,format,stop,p->{state.update(token,(index*100+p)/count);notifyProgress();});
+                    clipped+=ExportCodec.encode(selected==null?r.files:new File[]{r.files[i]},r.frames,selected==null?spec:MixDsp.Spec.neutral(new float[]{1}),out,format,stop,p->{state.update(token,(index*100+p)/count);notifyProgress();});
                 }
                 MixRenderer.check(stop);completed++;dest=null;
             }

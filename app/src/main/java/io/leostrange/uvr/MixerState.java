@@ -6,32 +6,39 @@ import java.io.File;
 final class MixerState {
     static final MixerState INSTANCE=new MixerState();
     private String id;private long frames,position,revision;
-    private float[] volumes=new float[0];private boolean[] mute=new boolean[0],solo=new boolean[0];
+    private float[] volumes=new float[0],pan=new float[0],eq=new float[0];private long fadeIn,fadeOut,loopStart,loopEnd;private boolean loop;private boolean[] mute=new boolean[0],solo=new boolean[0];
     private boolean playing,original,referenceAvailable;private File directory;private String error="";
     synchronized void select(JobStore.Result r){
         if(r.id.equals(id))return;persist();id=r.id;frames=r.frames;revision++;playing=false;error="";
         directory=r.files[0].getParentFile();MixerPreset p=MixerPreset.read(directory,r.files.length,frames);
-        position=p.position;volumes=p.volumes;mute=p.mute;solo=p.solo;original=false;referenceAvailable=ReferenceWave.available(directory,frames)!=null;
+        position=p.position;volumes=p.volumes;mute=p.mute;solo=p.solo;pan=p.pan;eq=p.eq;fadeIn=p.fadeIn;fadeOut=p.fadeOut;loopStart=p.loopStart;loopEnd=p.loopEnd>p.loopStart?p.loopEnd:frames;loop=p.loop&&LoopRange.valid(loopStart,loopEnd,frames);original=false;referenceAvailable=ReferenceWave.available(directory,frames)!=null;
     }
-    synchronized void clear(){id=null;directory=null;frames=position=0;revision++;playing=false;original=false;referenceAvailable=false;error="";volumes=new float[0];mute=new boolean[0];solo=new boolean[0];}
-    synchronized void persist(){if(directory==null||!directory.isDirectory())return;try{MixerPreset.write(directory,new MixerPreset(volumes,mute,solo,position));}catch(java.io.IOException ignored){}}
+    synchronized void clear(){id=null;directory=null;frames=position=0;revision++;playing=false;original=false;referenceAvailable=false;error="";volumes=new float[0];pan=new float[0];eq=new float[0];fadeIn=fadeOut=loopStart=loopEnd=0;loop=false;mute=new boolean[0];solo=new boolean[0];}
+    synchronized void persist(){if(directory==null||!directory.isDirectory())return;try{MixerPreset.write(directory,new MixerPreset(volumes,mute,solo,position,pan,eq,fadeIn,fadeOut,loopStart,loopEnd,loop));}catch(java.io.IOException ignored){}}
     synchronized void persistFor(String job){if(job!=null&&job.equals(id))persist();}
     synchronized void compare(boolean enabled){if(enabled&&!referenceAvailable)return;if(original!=enabled){original=enabled;revision++;}}
     synchronized void disableReference(String job){if(job.equals(id)){referenceAvailable=false;compare(false);}}
-    synchronized Snapshot snapshot(){return new Snapshot(id,frames,position,revision,playing,error,volumes.clone(),mute.clone(),solo.clone(),original,referenceAvailable);}
-    synchronized void play(){if(position>=frames){position=0;revision++;}playing=true;error="";}
+    synchronized Snapshot snapshot(){return new Snapshot(id,frames,position,revision,playing,error,volumes.clone(),mute.clone(),solo.clone(),original,referenceAvailable,pan.clone(),eq.clone(),fadeIn,fadeOut,loopStart,loopEnd,loop);}
+    synchronized void play(){if(loop&&(position<loopStart||position>=loopEnd)){position=loopStart;revision++;}else if(position>=frames){position=0;revision++;}playing=true;error="";}
     synchronized void pause(){playing=false;}
-    synchronized void seek(long frame){position=Math.max(0,Math.min(frames,frame));revision++;}
+    synchronized void seek(long frame){position=Math.max(0,Math.min(frames,frame));if(loop&&(position<loopStart||position>=loopEnd))loop=false;revision++;}
     synchronized void position(String job,long epoch,long p){if(job.equals(id)&&epoch==revision)position=Math.max(0,Math.min(frames,p));}
     synchronized void ended(String job,long epoch){if(job.equals(id)&&epoch==revision){position=frames;playing=false;}}
     synchronized void fail(String job,String message){if(job.equals(id)){playing=false;error=message;}}
     synchronized void volume(int i,float v){if(i>=0&&i<volumes.length)volumes[i]=Math.max(0,Math.min(1,v));}
     synchronized void toggleMute(int i){if(i>=0&&i<mute.length)mute[i]=!mute[i];}
     synchronized void toggleSolo(int i){if(i>=0&&i<solo.length)solo[i]=!solo[i];}
-    synchronized void reset(){java.util.Arrays.fill(volumes,1);java.util.Arrays.fill(mute,false);java.util.Arrays.fill(solo,false);}
+    synchronized void pan(int i,float v){if(i>=0&&i<pan.length&&Float.isFinite(v))pan[i]=Math.max(-1,Math.min(1,v));}
+    synchronized void eq(int i,int band,float v){if(i>=0&&i<pan.length&&band>=0&&band<3&&Float.isFinite(v))eq[i*3+band]=Math.max(-12,Math.min(12,v));}
+    synchronized void fades(long in,long out){fadeIn=Math.max(0,Math.min(MixDsp.MAX_FADE,in));fadeOut=Math.max(0,Math.min(MixDsp.MAX_FADE,out));}
+    synchronized boolean markLoop(boolean start){long a=start?position:loopStart,b=start?loopEnd:position;if(!LoopRange.valid(a,b,frames))return false;loopStart=a;loopEnd=b;if(loop&&(position<loopStart||position>=loopEnd))position=loopStart;revision++;return true;}
+    synchronized boolean toggleLoop(){if(loop){loop=false;revision++;return true;}if(!LoopRange.valid(loopStart,loopEnd,frames))return false;loop=true;if(position<loopStart||position>=loopEnd)position=loopStart;revision++;return true;}
+    synchronized void loopBack(String job,long epoch){if(job.equals(id)&&epoch==revision&&loop){position=loopStart;revision++;}}
+    synchronized void reset(){java.util.Arrays.fill(pan,0);java.util.Arrays.fill(eq,0);fadeIn=fadeOut=0;java.util.Arrays.fill(volumes,1);java.util.Arrays.fill(mute,false);java.util.Arrays.fill(solo,false);}
     static final class Snapshot {
-        final String id,error;final long frames,position,revision;final boolean playing,original,referenceAvailable;final float[] volumes;final boolean[] mute,solo;
-        Snapshot(String id,long frames,long pos,long rev,boolean playing,String error,float[] v,boolean[] m,boolean[] s,boolean original,boolean referenceAvailable){this.id=id;this.frames=frames;position=pos;revision=rev;this.playing=playing;this.error=error;volumes=v;mute=m;solo=s;this.original=original;this.referenceAvailable=referenceAvailable;}
+        final String id,error;final long frames,position,revision;final boolean playing,original,referenceAvailable,loop;final float[] volumes,pan,eq;final long fadeIn,fadeOut,loopStart,loopEnd;final boolean[] mute,solo;
+        Snapshot(String id,long frames,long pos,long rev,boolean playing,String error,float[] v,boolean[] m,boolean[] s,boolean original,boolean referenceAvailable,float[] pan,float[] eq,long fadeIn,long fadeOut,long loopStart,long loopEnd,boolean loop){this.id=id;this.frames=frames;position=pos;revision=rev;this.playing=playing;this.error=error;volumes=v;mute=m;solo=s;this.original=original;this.referenceAvailable=referenceAvailable;this.pan=pan;this.eq=eq;this.fadeIn=fadeIn;this.fadeOut=fadeOut;this.loopStart=loopStart;this.loopEnd=loopEnd;this.loop=loop;}
+        MixDsp.Spec spec(){return new MixDsp.Spec(PcmMixer.gains(volumes,mute,solo),pan,eq,fadeIn,fadeOut);}
         long ms(){return position*1000/44100;}
     }
 }

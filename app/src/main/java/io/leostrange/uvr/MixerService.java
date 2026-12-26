@@ -79,7 +79,7 @@ public final class MixerService extends Service {
     private void stream(JobStore.Result r){
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
         RandomAccessFile[] in=new RandomAccessFile[r.files.length];RandomAccessFile original=null;AudioTrack track=null;long epoch=-1,base=0,next=0;int pending=0,offset=0;
-        byte[][] data=new byte[in.length][4096];byte[][] referenceData={new byte[4096]};float[] unity={1};short[] mixed=new short[2048];
+        byte[][] data=new byte[in.length][4096];byte[][] referenceData={new byte[4096]};float[] unity={1};short[] mixed=new short[2048];MixDsp.Processor dsp=new MixDsp.Processor(state.snapshot().spec());
         try{
             for(int k=0;k<in.length;k++)in[k]=new RandomAccessFile(r.files[k],"r");
             File ref=ReferenceWave.available(r.files[0].getParentFile(),r.frames);
@@ -88,24 +88,25 @@ public final class MixerService extends Service {
             while(!closing.get()){
                 MixerState.Snapshot s=state.snapshot();if(!r.id.equals(s.id))break;
                 if(track!=null){
-                    long played=Math.min(r.frames,base+Integer.toUnsignedLong(track.getPlaybackHeadPosition()));
+                    long end=LoopRange.limit(s.loop,s.loopEnd,r.frames);long played=Math.min(end,base+Integer.toUnsignedLong(track.getPlaybackHeadPosition()));
                     state.position(r.id,epoch,played);
                     if(!s.playing||epoch!=s.revision){track.pause();track.flush();track.release();track=null;pending=offset=0;}
-                    else if(played>=r.frames){track.release();track=null;state.ended(r.id,epoch);continue;}
+                    else if(played>=end){track.release();track=null;if(s.loop)state.loopBack(r.id,epoch);else state.ended(r.id,epoch);continue;}
                 }
                 if(!s.playing){Thread.sleep(25);continue;}
                 if(track==null){
                     s=state.snapshot();if(!s.playing)continue;epoch=s.revision;base=next=s.position;
-                    if(next>=r.frames){state.ended(r.id,epoch);continue;}
-                    for(RandomAccessFile f:in)f.seek(44+next*4);if(original!=null)original.seek(44+next*4);track=createTrack();track.play();pending=offset=0;
+                    if(next>=LoopRange.limit(s.loop,s.loopEnd,r.frames)){if(s.loop)state.loopBack(r.id,epoch);else state.ended(r.id,epoch);continue;}
+                    for(RandomAccessFile f:in)f.seek(44+next*4);if(original!=null)original.seek(44+next*4);dsp.reset();track=createTrack();track.play();pending=offset=0;
                 }
-                if(pending==0&&next<r.frames){
-                    int frames=(int)Math.min(1024,r.frames-next);
+                long end=LoopRange.limit(s.loop,s.loopEnd,r.frames);
+                if(pending==0&&next<end){
+                    int frames=(int)Math.min(1024,end-next);
                     if(s.original&&original!=null){
                         original.readFully(referenceData[0],0,frames*4);PcmMixer.mix(referenceData,unity,mixed,frames*2);
                     }else{
                         for(int k=0;k<in.length;k++)in[k].readFully(data[k],0,frames*4);
-                        PcmMixer.mix(data,PcmMixer.gains(s.volumes,s.mute,s.solo),mixed,frames*2);
+                        dsp.update(s.spec());dsp.mix(data,mixed,frames*2,next,r.frames);
                     }
                     pending=frames*2;offset=0;next+=frames;
                 }
