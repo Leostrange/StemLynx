@@ -64,7 +64,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         section("Четыре дорожки");
         int have=0;long pending=0;for(int i=0;i<3;i++){ModelCatalog.Item it=ModelCatalog.ITEMS[AppSettings.KIT_ITEMS[i]];if(entry(it.modelHash)!=null)have++;else pending+=it.size;}
         boolean kitReady=have==3,kitSelected=kitReady&&AppSettings.mode(prefs)==1;
-        LinearLayout kit=item("Kuielab B · набор", "Вокал, бас и ударные выделяются тремя моделями последовательно; остальные инструменты рассчитываются как остаток.", "MDX-Net · CPU · "+size(81400000L), "Ограничения: нужны все три компонента. Четыре WAV и временные дорожки. Пик в тесте ≈ 0,72 ГиБ. Минимум Android не измерен. Рекомендуется вместо HTDemucs при ограниченной ОЗУ.",kitSelected?"Выбран":kitReady?"Установлен":"Установлено "+have+" из 3",kitSelected);
+        LinearLayout kit=item("Kuielab B · набор", "Вокал, бас и ударные выделяются тремя моделями последовательно; остальные инструменты рассчитываются как остаток.", "MDX-Net · CPU · "+size(81400000L), "Ограничения: нужны все три компонента. Четыре WAV и временные дорожки. Пик в тесте ≈ 0,69 ГиБ. Минимум Android не измерен. Рекомендуется вместо HTDemucs при ограниченной ОЗУ.",kitSelected?"Выбран":kitReady?"Установлен":"Установлено "+have+" из 3",kitSelected);
         if(kitReady){if(!kitSelected)action(kit,"Выбрать набор",true,()->selectMode(1));}
         else {final long missing=pending;action(kit,"Скачать недостающие · "+size(missing),true,()->confirmKit(missing));}
         boolean dInstalled=DemucsModel.installed(this),dSelected=dInstalled&&AppSettings.mode(prefs)==2;

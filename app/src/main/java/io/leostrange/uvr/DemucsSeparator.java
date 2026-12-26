@@ -16,27 +16,6 @@ final class DemucsSeparator {
     }
     static void check(AtomicBoolean stop)throws IOException{if(stop.get()||Thread.currentThread().isInterrupted())throw new InterruptedIOException("Отменено");}
     static FloatBuffer direct(int values){return ByteBuffer.allocateDirect(values*4).order(ByteOrder.nativeOrder()).asFloatBuffer();}
-    /** RunOptions supports native termination; join watcher before releasing native handle. */
-    private static final class Cancellation implements AutoCloseable{
-        private final Thread watcher;private volatile boolean done;
-        Cancellation(OrtSession.RunOptions opts,AtomicBoolean stop){
-            Thread owner=Thread.currentThread();
-            watcher=new Thread(()->{
-                try{
-                    while(!done){
-                        if(stop.get()||owner.isInterrupted()){opts.setTerminate(true);return;}
-                        Thread.sleep(100);
-                    }
-                }catch(InterruptedException ignored){}catch(OrtException ignored){}
-            },"htdemucs-cancel");
-            watcher.setDaemon(true);watcher.start();
-        }
-        public void close(){
-            done=true;watcher.interrupt();boolean interrupted=false;
-            while(watcher.isAlive())try{watcher.join();}catch(InterruptedException e){interrupted=true;}
-            if(interrupted)Thread.currentThread().interrupt();
-        }
-    }
     static void run(File model,File pcm,long frames,File[] files,int threads,Separator.Quality quality,AtomicBoolean stop,Separator.Progress progress)throws Exception{
         if(frames<=0||pcm.length()!=frames*8L||files.length!=4)throw new IOException("Некорректный PCM");
         int overlap=overlap(quality),hop=N-overlap;
@@ -65,7 +44,7 @@ final class DemucsSeparator {
                 try(OnnxTensor input=OnnxTensor.createTensor(env,mix,new long[]{1,2,N});
                     OnnxTensor output=OnnxTensor.createTensor(env,data,new long[]{1,4,2,N});
                     OrtSession.RunOptions runOptions=new OrtSession.RunOptions();
-                    Cancellation cancel=new Cancellation(runOptions,stop)){
+                    InferenceCancellation cancel=new InferenceCancellation(runOptions,stop)){
                     Map<String,OnnxTensor> inputs=Collections.singletonMap("mix",input);
                     Map<String,OnnxTensor> outputs=Collections.singletonMap("stems",output);
                     for(long index=0;index<windows.count;index++){

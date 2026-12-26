@@ -6,20 +6,20 @@ final class ModelRequirements {
     // Desktop Linux x86_64, ORT 1.20, FAST, 2 CPU threads; peak RSS, not an Android minimum.
     static int referencePeakKiB(String id){
         switch(id){
-            case "53c4baf4d12c3e6c3831bb8f5b532b93":return 1344432;
-            case "55657dd70583b0fedfba5f67df11d711":return 1350960;
-            case "cb790d0c913647ced70fc6b38f5bea1a":return 1134640;
-            case "77d07b2667ddf05b9e3175941b4454a0":return 1347280;
-            case "970b3f9492014d18fefeedfe4773cb42":return 1342848;
-            case "1d64a6d2c30f709b8c9b4ce1366d96ee":return 932156;
-            case "6b31de20e84392859a3d09d43f089515":return 662448;
-            case "c3b29bdce8c4fa17ec609e16220330ab":return 663848;
-            case "4910e7827f335048bdac11fa967772f9":return 373760;
-            case "65ab5919372a128e4167f5e01a8fda85":return 656004;
+            case "53c4baf4d12c3e6c3831bb8f5b532b93":return 1341592;
+            case "55657dd70583b0fedfba5f67df11d711":return 1340228;
+            case "cb790d0c913647ced70fc6b38f5bea1a":return 1133296;
+            case "77d07b2667ddf05b9e3175941b4454a0":return 1342268;
+            case "970b3f9492014d18fefeedfe4773cb42":return 1337660;
+            case "1d64a6d2c30f709b8c9b4ce1366d96ee":return 930800;
+            case "6b31de20e84392859a3d09d43f089515":return 657052;
+            case "c3b29bdce8c4fa17ec609e16220330ab":return 656704;
+            case "4910e7827f335048bdac11fa967772f9":return 365072;
+            case "65ab5919372a128e4167f5e01a8fda85":return 655056;
             default:return 0;
         }
     }
-    static final int KIT_PEAK_KIB=758932, DEMUCS_PEAK_KIB=4782640;
+    static final int KIT_PEAK_KIB=725288, DEMUCS_PEAK_KIB=4782640;
     static long downloadSpace(long bytes){return bytes<=0?0:bytes>Long.MAX_VALUE-16L*1024*1024?Long.MAX_VALUE:bytes+16L*1024*1024;}
     static long outputBytes(long frames,int stems,boolean kit){return stems*(44L+frames*4L)+(kit?24L*frames:0L);}
 }

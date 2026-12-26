@@ -23,6 +23,7 @@ public final class SettingsActivity extends BaseUiActivity {
         qualityInfo=label("",12,muted,false);engine.addView(qualityInfo);updateQuality();spacer(engine,8);
         engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
         threads.setOnSelectionChanged(i->prefs.edit().putInt("threadIndex",i).apply());
+        engine.addView(label("Автоматически: 1–4 потока в зависимости от доступной ОЗУ и CPU. Ручной выбор сохраняется.",12,muted,false));
         spacer(root,14);LinearLayout library=card(root);library.addView(label("Модели",19,fg,true));modelInfo=label("",14,muted,false);library.addView(modelInfo);
         catalog=button("Каталог моделей  ›",true);library.addView(catalog);catalog.setOnClickListener(v->startActivity(new Intent(this,ModelCatalogActivity.class)));
         spacer(root,18);View divider=new View(this);divider.setBackgroundColor(0xff344052);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));

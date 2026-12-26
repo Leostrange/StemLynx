@@ -69,11 +69,13 @@ public final class SeparationService extends Service {
         try{
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
             boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false);
-            int threads=Math.max(1,Math.min(8,request.getIntExtra("threads",2)));
+            int requestedThreads=request.getIntExtra("threads",0);
+            int threads=CpuProfile.choose(requestedThreads,Runtime.getRuntime().availableProcessors(),RunDiagnostics.memory(this).availMem,demucs);
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
             trace=new RunDiagnostics(this,demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(threads,4):threads,quality.name());
             final RunDiagnostics log=trace;
+            log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" effective="+threads,true);
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
             ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
             if(demucs){
@@ -118,6 +120,7 @@ public final class SeparationService extends Service {
             if(trace!=null)trace.event(stop.get()?"cancelled":"failed "+e.getClass().getSimpleName(),true);
             jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
         }finally{
+            if(trace!=null)try{trace.close();}catch(RuntimeException ignored){}
             if(pcm!=null)pcm.delete();
             if(!completed)jobs.deleteDirectory(id);
             final boolean ok=completed;final String text=terminal;

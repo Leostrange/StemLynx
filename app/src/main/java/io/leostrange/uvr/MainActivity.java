@@ -126,7 +126,7 @@ public final class MainActivity extends BaseUiActivity {
         Intent i=new Intent(this,SeparationService.class).setAction(SeparationService.START).setData(audio).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .putExtra("job",id).putExtra("source",title).putExtra("four",four).putExtra("demucs",demucs)
             .putExtra("model",selectedModel==null?"":selectedModel.id)
-            .putExtra("quality",AppSettings.quality(prefs)).putExtra("threads",Integer.parseInt(AppSettings.THREADS[AppSettings.threadIndex(prefs)]));
+            .putExtra("quality",AppSettings.quality(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs));
         try{startForegroundService(i);}catch(Exception e){jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить обработку: "+e.getMessage());}
         syncJob();
     }

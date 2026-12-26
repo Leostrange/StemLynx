@@ -10,7 +10,7 @@
       "sha256": "8289784cda38543ff431add4070662813311a8cccfc0112ca82f76d9dba2b4ca",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_Main.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 1344432
+      "desktop_peak_rss_kib": 1341592
     },
     {
       "name": "Inst HQ 3",
@@ -21,7 +21,7 @@
       "sha256": "317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 1350960
+      "desktop_peak_rss_kib": 1340228
     },
     {
       "name": "Inst HQ 5",
@@ -32,7 +32,7 @@
       "sha256": "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_5.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 1134640
+      "desktop_peak_rss_kib": 1133296
     },
     {
       "name": "Voc FT",
@@ -43,7 +43,7 @@
       "sha256": "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 1347280
+      "desktop_peak_rss_kib": 1342268
     },
     {
       "name": "Kim Vocal 2",
@@ -54,7 +54,7 @@
       "sha256": "ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/Kim_Vocal_2.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 1342848
+      "desktop_peak_rss_kib": 1337660
     },
     {
       "name": "Karaoke 2",
@@ -65,7 +65,7 @@
       "sha256": "bf32e15105a09c0f7dddd2b67346146334d6f3ecb399ed7638eba2ab07cbf5f4",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_KARA_2.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 932156
+      "desktop_peak_rss_kib": 930800
     },
     {
       "name": "Kuielab B Vocals",
@@ -76,7 +76,7 @@
       "sha256": "9b7dcb9d878acb0f3e64ff3fd27750faae96577013f6d50f5996875bf4250713",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_vocals.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 662448
+      "desktop_peak_rss_kib": 657052
     },
     {
       "name": "Kuielab B Bass",
@@ -87,7 +87,7 @@
       "sha256": "b4b7080fe501d0bece62076c5d4eda4d6590c5207ed78ec84a57bac0740a061d",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_bass.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 663848
+      "desktop_peak_rss_kib": 656704
     },
     {
       "name": "Kuielab B Drums",
@@ -98,7 +98,7 @@
       "sha256": "a6fecee758059b33ed99f6dabba297439b3e7cacfac4b1097bd324aff8052208",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_drums.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 373760
+      "desktop_peak_rss_kib": 365072
     },
     {
       "name": "Kuielab B Other",
@@ -109,7 +109,7 @@
       "sha256": "b0d0b63950ac332333fea2d58f68c92fd3ab0aae071398c2a8beeae1ad15b655",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_other.onnx",
       "mirror_status": "not_published_license_unverified",
-      "desktop_peak_rss_kib": 656004
+      "desktop_peak_rss_kib": 655056
     }
   ],
   "demucs": {
@@ -143,8 +143,8 @@
     "threads": 2,
     "quality": "FAST",
     "input_frames": 22050,
-    "kit_peak_rss_kib": 758932,
+    "kit_peak_rss_kib": 725288,
     "htdemucs_basic_peak_rss_kib": 4782640,
-    "note": "Observed whole process RSS, not Android minimum. HTDemucs one 7.8 s window."
+    "note": "Observed whole process RSS, not Android minimum. MDX and kit build 12; HTDemucs one 7.8 s window, build 11."
   }
 }

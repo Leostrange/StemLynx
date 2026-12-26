@@ -1,3 +1,13 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 12)
+
+- 31 JVM tests passed, including centered-window geometry, exact single emission of all frames and auto CPU policy.
+- All ten MDX weights tested again with real ONNX Runtime 1.20.0 pinned tensors, CPU, FAST, 2 threads, 22,050 synthetic stereo frames. Both WAVs had correct length. Observed peak RSS KiB: UVR Main 1341592, Inst HQ 3 1340228, Inst HQ 5 1133296, Voc FT 1342268, Kim Vocal 2 1337660, Karaoke 2 930800, Kuielab B Vocals 657052, Kuielab B Bass 656704, Kuielab B Drums 365072, Kuielab B Other 655056.
+- UVR Main HIGH: 44,100 frames, one window / two phase passes; primary + residual reconstruction within 1 PCM LSB; peak RSS 1,468,432 KiB. FAST peak 1,341,592 KiB compared with build 11's 1,344,432 KiB (essentially unchanged).
+- Kuielab B kit FAST: four tracks, 22,050 frames each, reconstruction within 2 PCM LSB. Observed peak 725,288 KiB (0.69 GiB), versus build 11 758,932 KiB (0.72 GiB).
+- Kuielab B Drums FAST, five-second 220,500-frame synthetic input: multiple windows, exact WAV length, reconstruction within 1 PCM LSB. Native cancellation in initial inference returned OrtException, no samples committed.
+- All results desktop Linux x86_64; model-inference peak measurements are observations, not Android minimums. No perceptual listening evaluation or Android device test. HTDemucs 4 GiB available-memory gate retained.
+- Android SDK 35 package signed with existing certificate; v2/v3 and 16 KiB alignment verified.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 11)
 
 - All ten MDX weights verified by SHA-256 and UVR tail hash; real inference on 22,050 synthetic stereo frames, two output WAVs the expected length; ORT 1.20.0, CPU fast quality, two threads. Peak RSS (desktop Linux x86_64, not Android minimum):

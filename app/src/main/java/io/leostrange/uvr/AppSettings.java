@@ -9,13 +9,14 @@ final class AppSettings {
     static final int[] KIT_ITEMS={6,7,8};
     static final String[] MODES={"2 дорожки · выбранная модель","4 дорожки · Kuielab B","4 дорожки · HTDemucs (эксперимент)"};
     static final String[] DEMUCS_QUALITY={"Быстро · 12,5% перекрытие","Баланс · 25% перекрытие","Максимум · 50% перекрытие"};
-    static final String[] THREADS={"1","2","4","6","8"};
+    static final String[] THREADS={"1","2","4","6","8","Автоматически"};
     static final String[] QUALITY={"Быстро · 25% перекрытие","Баланс · 50% перекрытие","Максимум · двойной анализ"};
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("MainActivity",Context.MODE_PRIVATE);}
     static int index(SharedPreferences p,String key,int fallback,int count){return Math.max(0,Math.min(count-1,p.getInt(key,fallback)));}
     static int mode(SharedPreferences p){return index(p,"mode",0,MODES.length);}
     static int quality(SharedPreferences p){return index(p,"quality",1,3);}
-    static int threadIndex(SharedPreferences p){return index(p,"threadIndex",1,5);}
+    static int threadIndex(SharedPreferences p){return index(p,"threadIndex",5,THREADS.length);}
+    static int requestedThreads(SharedPreferences p){int i=threadIndex(p);return i==5?0:Integer.parseInt(THREADS[i]);}
     static ModelStore.Entry selected(List<ModelStore.Entry> entries,String id){
         for(ModelStore.Entry e:entries)if(e.id.equals(id))return e;return entries.isEmpty()?null:entries.get(0);
     }
