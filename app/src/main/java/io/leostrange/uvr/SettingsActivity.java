@@ -16,8 +16,8 @@ public final class SettingsActivity extends BaseUiActivity {
     private static final int MODEL=12;
     private SharedPreferences prefs;private JobStore jobs;private ModelStore store;
     private List<ModelStore.Entry> entries=new ArrayList<>();private ModelStore.Entry selected;
-    private DropdownField mode,model,quality,threads;private TextView modelInfo,kitInfo,downloadStatus,lockInfo;
-    private Button catalog,importButton,delete,kit,cancel;private PopupWindow popup;
+    private DropdownField mode,model,quality,threads;private TextView modelInfo,kitInfo,downloadStatus,lockInfo,demucsInfo,qualityInfo;
+    private Button catalog,importButton,delete,kit,cancel,demucsButton;private PopupWindow popup;
     private ProgressBar progress;private LinearLayout progressPanel;
     private boolean busy;private final AtomicBoolean stop=new AtomicBoolean();
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -29,10 +29,10 @@ public final class SettingsActivity extends BaseUiActivity {
         lockInfo=label("",13,accent,false);root.addView(lockInfo);lockInfo.setVisibility(View.GONE);
         LinearLayout engine=card(root);engine.addView(label("Разделение",19,fg,true));
         engine.addView(label("Режим",14,muted,false));mode=new DropdownField(this);mode.setItems(AppSettings.MODES);mode.setSelection(AppSettings.mode(prefs));engine.addView(mode);
-        mode.setOnSelectionChanged(i->{prefs.edit().putInt("mode",i).apply();refresh();});
+        mode.setOnSelectionChanged(i->{prefs.edit().putInt("mode",i).apply();updateQuality();refresh();});
         spacer(engine,10);engine.addView(label("Качество",14,muted,false));quality=new DropdownField(this);quality.setItems(AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));engine.addView(quality);
         quality.setOnSelectionChanged(i->prefs.edit().putInt("quality",i).apply());
-        engine.addView(label("Максимум использует двойной фазовый анализ и занимает больше времени.",12,muted,false));spacer(engine,8);
+        qualityInfo=label("",12,muted,false);engine.addView(qualityInfo);updateQuality();spacer(engine,8);
         engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
         threads.setOnSelectionChanged(i->prefs.edit().putInt("threadIndex",i).apply());
         spacer(root,14);
@@ -44,11 +44,13 @@ public final class SettingsActivity extends BaseUiActivity {
         delete=button("Удалить выбранную модель",false);library.addView(delete);delete.setOnClickListener(v->confirmDelete());
         spacer(library,8);kitInfo=label("",13,muted,false);library.addView(kitInfo);
         kit=button("Скачать набор 4 дорожки",false);library.addView(kit);kit.setOnClickListener(v->confirmKit());
+        spacer(library,8);demucsInfo=label("",13,muted,false);library.addView(demucsInfo);
+        demucsButton=button("Скачать HTDemucs",false);library.addView(demucsButton);demucsButton.setOnClickListener(v->manageDemucs());
         progressPanel=column();spacer(progressPanel,12);downloadStatus=label("",13,muted,false);progressPanel.addView(downloadStatus);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progressPanel.addView(progress,new LinearLayout.LayoutParams(-1,dp(12)));
         cancel=button("Отменить загрузку",false);progressPanel.addView(cancel);cancel.setOnClickListener(v->{stop.set(true);downloadStatus.setText("Отмена…");});
         library.addView(progressPanel);progressPanel.setVisibility(View.GONE);
-        spacer(root,12);root.addView(label("StemLynx · 0.4.1 Alpha · MDX-Net",12,muted,false));
+        spacer(root,12);root.addView(label("StemLynx · 0.5.0 Alpha · MDX-Net / HTDemucs",12,muted,false));
         try{store=new ModelStore(this,prefs);store.migrate();reloadModels();}catch(Exception e){modelInfo.setText("Ошибка каталога: "+e.getMessage());}
         refresh();
     }
@@ -62,8 +64,24 @@ public final class SettingsActivity extends BaseUiActivity {
         enabled(catalog,editable&&store!=null);enabled(importButton,editable&&store!=null);enabled(delete,editable&&selected!=null);
         boolean ready=AppSettings.kitReady(entries);kitInfo.setText(ready?"Набор Kuielab B установлен":"Набор Kuielab B: вокал, бас и ударные · 81,4 МБ");
         kit.setVisibility(ready?View.GONE:View.VISIBLE);enabled(kit,editable&&store!=null);
+        boolean demucsReady=DemucsModel.installed(this);demucsInfo.setText(demucsReady?"HTDemucs установлен · экспериментальный":"HTDemucs · 165,6 МБ · требуется много ОЗУ");demucsButton.setText(demucsReady?"Удалить HTDemucs":"Скачать HTDemucs");enabled(demucsButton,editable);
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);progress.setVisibility(busy?View.VISIBLE:View.GONE);
         if(!editable&&popup!=null)popup.dismiss();
+    }
+    private void updateQuality(){
+        boolean d=AppSettings.mode(prefs)==2;
+        quality.setItems(d?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY);
+        quality.setSelection(AppSettings.quality(prefs));
+        if(qualityInfo!=null)qualityInfo.setText(d?"HTDemucs: больше перекрытие — плавнее стыки, медленнее обработка. До 4 потоков CPU.":"Максимум использует двойной фазовый анализ и занимает больше времени.");
+    }
+    private void manageDemucs(){
+        if(busy||processing())return;
+        if(DemucsModel.installed(this)){
+            UiMenus.confirm(this,"Удалить HTDemucs?","Другие модели останутся установленными.","Удалить",true,()->{if(!processing()){boolean ok=DemucsModel.file(this).delete();setBusy(false,ok?"HTDemucs удалён":"Не удалось удалить HTDemucs");}},null,null);
+        }else UiMenus.confirm(this,"HTDemucs (эксперимент)","165,6 МБ. Для обработки требуется не менее 4 ГБ свободной ОЗУ; возможны ограничения Android. Модель разделяет ударные, бас, прочие инструменты и вокал.","Скачать",false,()->{
+            if(busy||processing())return;stop.set(false);setBusy(true,"Загрузка HTDemucs…");
+            worker.execute(()->{try{DemucsModel.download(this,stop,this::reportProgress);finished("HTDemucs установлен");}catch(Exception e){finished(stop.get()?"Отменено":"HTDemucs: "+e.getMessage());}});
+        },"Источник",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://huggingface.co/StemSplitio/htdemucs-onnx"))));
     }
     private void select(ModelStore.Entry entry){selected=entry;prefs.edit().putString("selectedModel",entry.id).apply();modelInfo.setText(entry.config.stem+" · "+entry.config.fft+" FFT · "+entry.config.frames+" frames");}
     private void reloadModels(){

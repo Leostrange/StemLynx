@@ -101,5 +101,30 @@
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_other.onnx",
       "mirror_status": "not_published_license_unverified"
     }
-  ]
+  ],
+  "demucs": {
+    "name": "HTDemucs (experimental)",
+    "file": "htdemucs_fp16weights.onnx",
+    "size": 165612636,
+    "sha256": "d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a",
+    "source_url": "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/d54ed9eb60e258ea82131c6ee14578628816456a/htdemucs_fp16weights.onnx",
+    "mirror_status": "not_published_license_review",
+    "stems": [
+      "drums",
+      "bass",
+      "other",
+      "vocals"
+    ],
+    "input_shape": [
+      1,
+      2,
+      343980
+    ],
+    "output_shape": [
+      1,
+      4,
+      2,
+      343980
+    ]
+  }
 }

@@ -1,3 +1,12 @@
+# Verification — StemLynx 0.5.0-alpha01 (build 8)
+
+- Android SDK 35 build, v2/v3 signature and 16 KiB alignment passed.
+- Real HTDemucs FP16 weights SHA-256 verified: d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a.
+- Desktop ONNX Runtime Java 1.20.0: 44,100-frame synthetic stereo test signal, all 4 WAV files 176,444 bytes each, each with nonzero PCM output and valid headers.
+- 19 JVM unit tests passed (including overlap geometry and crossfade).
+- No Android device inference or listening-quality validation; RAM gate is preliminary.
+- Model is not bundled and is downloaded from pinned upstream if mirror is absent.
+
 # Verification — StemLynx 0.4.1-alpha, build 7
 
 - Launcher icon replaced with original 200 × 200 PNG; packaged Android icon verified.

@@ -68,24 +68,31 @@ public final class SeparationService extends Service {
         JobStore.Result previous=jobs.result();
         try{
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
-            boolean four=request.getBooleanExtra("four",false);
+            boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false);
             int threads=Math.max(1,Math.min(8,request.getIntExtra("threads",2)));
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
             ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
-            if(four){kit=AppSettings.kit(entries);for(ModelStore.Entry e:kit)if(e==null)throw new IOException("Не установлен полный набор четырёх дорожек");}
+            if(demucs){
+                if(!DemucsModel.installed(this))throw new IOException("HTDemucs не установлен");
+                DemucsModel.verify(DemucsModel.file(this));
+                ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(memory);
+                if(memory.availMem<4L*1024*1024*1024)throw new IOException("Для экспериментального HTDemucs необходимо не менее 4 ГБ доступной ОЗУ");
+            }else if(four){kit=AppSettings.kit(entries);for(ModelStore.Entry e:kit)if(e==null)throw new IOException("Не установлен полный набор четырёх дорожек");}
             else{
                 String requested=request.getStringExtra("model");
                 for(ModelStore.Entry e:entries)if(e.id.equals(requested)){chosen=e;break;}
                 if(chosen==null)throw new IOException("Выбранная модель недоступна");
             }
             File dir=jobs.ensureFolder(id);pcm=new File(dir,"mix.pcm");
-            File[] out=new File[four?4:2];for(int i=0;i<out.length;i++)out[i]=new File(dir,"stem"+i+".wav");
+            File[] out=new File[(four||demucs)?4:2];for(int i=0;i<out.length;i++)out[i]=new File(dir,"stem"+i+".wav");
             progress(id,0,"Декодирование аудио…");long samples=AudioDecode.decode(this,input,pcm,stop);AudioDecode.check(stop);
             Separator.Progress callback=(v,s)->{if(!stop.get())progress(id,v,s);};
             String[] stems;
-            if(four){
+            if(demucs){
+                DemucsSeparator.run(DemucsModel.file(this),pcm,samples,out,threads,quality,stop,callback);stems=DemucsSeparator.STEMS.clone();
+            }else if(four){
                 File[] paths=new File[3];ModelConfig[] configs=new ModelConfig[3];
                 for(int i=0;i<3;i++){paths[i]=kit[i].file;configs[i]=kit[i].config;}
                 MultiSeparator.run(paths,configs,pcm,samples,out,dir,threads,quality,stop,callback);stems=MultiSeparator.STEMS.clone();

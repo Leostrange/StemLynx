@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class MainActivity extends BaseUiActivity {
     private static final int AUDIO=11,FOLDER=13,NOTIFICATIONS=14;
     private SharedPreferences prefs;private JobStore jobs;private Uri audio;
-    private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,ready,exportBusy;
+    private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,demucs,ready,exportBusy;
     private JobStore.Result result;private String shownResultId;private boolean[] exportSelection;
     private TextView audioLabel,summary,status,percentage,resultTitle;private Button pick,start,cancel,save,configure,mixer;
     private ProgressBar progress;private LinearLayout resultCard,trackList,jobPanel;
@@ -62,10 +62,10 @@ public final class MainActivity extends BaseUiActivity {
         try{
             ModelStore store=new ModelStore(this,prefs);store.migrate();entries=store.list();
             selectedModel=AppSettings.selected(entries,prefs.getString("selectedModel",""));
-            four=AppSettings.mode(prefs)==1;ready=four?AppSettings.kitReady(entries):selectedModel!=null;
-            String name=four?"4 дорожки · Kuielab B":selectedModel==null?"2 дорожки · модель не выбрана":"2 дорожки · "+selectedModel.name.replaceFirst("\\.onnx$","");
-            summary.setText(name+"\n"+AppSettings.QUALITY[AppSettings.quality(prefs)]);
-            configure.setText(four?"Установить набор в настройках":"Выбрать модель в настройках");
+            four=AppSettings.mode(prefs)==1;demucs=AppSettings.mode(prefs)==2;ready=demucs?DemucsModel.installed(this):four?AppSettings.kitReady(entries):selectedModel!=null;
+            String name=demucs?"4 дорожки · HTDemucs (эксперимент)":four?"4 дорожки · Kuielab B":selectedModel==null?"2 дорожки · модель не выбрана":"2 дорожки · "+selectedModel.name.replaceFirst("\\.onnx$","");
+            summary.setText(name+"\n"+(demucs?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY)[AppSettings.quality(prefs)]);
+            configure.setText(demucs?"Скачать HTDemucs в настройках":four?"Установить набор в настройках":"Выбрать модель в настройках");
         }catch(Exception e){ready=false;summary.setText("Модели недоступны: "+e.getMessage());}
         syncJob();
     }
@@ -114,7 +114,7 @@ public final class MainActivity extends BaseUiActivity {
         stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
         String title=prefs.getString("audioName",name(audio)),id=jobs.begin(title);if(id==null)return;
         Intent i=new Intent(this,SeparationService.class).setAction(SeparationService.START).setData(audio).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .putExtra("job",id).putExtra("source",title).putExtra("four",four)
+            .putExtra("job",id).putExtra("source",title).putExtra("four",four).putExtra("demucs",demucs)
             .putExtra("model",selectedModel==null?"":selectedModel.id)
             .putExtra("quality",AppSettings.quality(prefs)).putExtra("threads",Integer.parseInt(AppSettings.THREADS[AppSettings.threadIndex(prefs)]));
         try{startForegroundService(i);}catch(Exception e){jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить обработку: "+e.getMessage());}

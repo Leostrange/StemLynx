@@ -1,4 +1,4 @@
-# StemLynx — Android AI audio separation (alpha 0.4.1)
+# StemLynx — Android AI audio separation (alpha 0.5.0-alpha01)
 
 <p align="center"><img src="app/src/main/res/drawable-nodpi/ic_launcher.png" width="200" height="200" alt="StemLynx logo"></p>
 
@@ -7,6 +7,16 @@ https://github.com/Anjok07/ultimatevocalremovergui/tree/v6.0.3
 (commit d086c9dc388dc563a7555ce1f46a1dbefa44c3d7). Нативный интерфейс Android.
 
 [APK и релизы](https://github.com/Leostrange/StemLynx/releases) · [Каталог моделей](models/catalog.json)
+
+## Обновление 0.5.0-alpha01 — HTDemucs (эксперимент)
+
+- Новый независимый движок HTDemucs, четыре дорожки: ударные, бас, прочие инструменты, вокал.
+- Выбор режима и загрузка модели (165,6 МБ) в настройках. Проверка размера и SHA-256; модель не входит в APK.
+- Wave-input ONNX, FP16 веса / FP32 вход и выход, 44,1 кГц, CPU; обработка перекрывающихся фрагментов с плавным смешиванием стыков. Перекрытие 12,5 / 25 / 50%; до 4 потоков.
+- Сохранены MDX-Net, Kuielab B, фоновые задачи, микшер и экспорт WAV.
+- Эксперимент: не менее 4 ГиБ доступной ОЗУ перед запуском. Это предварительная проверка, не гарантия достаточности памяти. Возможны длительное выполнение и системное завершение процесса.
+- Проверено на настольном ONNX Runtime 1.20.0: реальная модель, синтетический стереосигнал, четыре WAV правильной длины. 19 JVM-тестов. Физический Android и качество на музыкальном материале ещё не проверены.
+- Источник: [HTDemucs (Meta Research)](https://github.com/facebookresearch/demucs), [экспорт StemSplitio](https://huggingface.co/StemSplitio/htdemucs-onnx). Указанная автором экспорта лицензия MIT; права на перераспространение весов требуют отдельного уточнения. Загрузка резервно с зафиксированной ревизии источника; зеркало пока не опубликовано.
 
 ## Обновление 0.4.1
 
