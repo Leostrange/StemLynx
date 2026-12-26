@@ -55,8 +55,8 @@ public class MasterDynamicsTest {
     @Test public void presetV3AndLegacyV2()throws Exception{
         File dir=temp.newFolder();MixerPreset.write(dir,new MixerPreset(new float[]{.7f,1},new boolean[2],new boolean[2],42,new float[2],new float[6],0,0,0,44100,false,2,true));
         MixerPreset p=MixerPreset.read(dir,2,44100);assertEquals(2,p.compressor);assertTrue(p.limiter);assertEquals(.7f,p.volumes[0],0);
-        // Produce an exact V2 layout from the V3 record by removing the appended fields.
-        try(RandomAccessFile r=new RandomAccessFile(new File(dir,MixerPreset.NAME),"rw")){r.seek(0);r.writeInt(0x53544d32);r.setLength(r.length()-5);}
+        // Produce an exact V2 layout from the V4 record by removing the appended fields.
+        try(RandomAccessFile r=new RandomAccessFile(new File(dir,MixerPreset.NAME),"rw")){r.seek(0);r.writeInt(0x53544d32);r.setLength(r.length()-5-2*ParametricEq.STRIDE*4);}
         p=MixerPreset.read(dir,2,44100);assertEquals(0,p.compressor);assertFalse(p.limiter);assertEquals(.7f,p.volumes[0],0);assertEquals(42,p.position);
     }
     @Test public void stateMasterPerResultAndReset()throws Exception{

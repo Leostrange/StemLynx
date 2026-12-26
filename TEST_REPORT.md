@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 23)
+
+- 113 JVM tests passed (8 new): neutral parametric bypass, bell frequency/Q gain and cut, exact crop with filter history, invalid frequency/Q, v4/v3 migration, library round trip and layout matching plus unchanged transport/gain/mute, duplicate/corrupt handling. Earlier legacy preset tests adapted to the v4 record.
+- Two additional independently adjustable bell filters per stereo stem. Frequencies 80–12,500 Hz (12 discrete choices), Q 0.5–8 (6 choices), gain ±12 dB. Original three bands unchanged.
+- Named, local effect-only library (24 entries total), filtered by exact stem names/order; separate from per-result settings. No effect on original reference or separate stem export.
+- No physical Android testing or device CPU/RAM benchmark. Signed with previous certificate, v2/v3 and 16 KiB alignment verified. Build 23 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 22)
 
 - 105 JVM tests passed (8 new): instantaneous stereo-linked limiting, compressor attack/steady/release, reconfiguration, block continuity, exact cropped export with dynamics history and normalized ceiling, v3/v2 preset compatibility, per-result state/reset, invalid mode.

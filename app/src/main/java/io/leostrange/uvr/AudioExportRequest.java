@@ -31,7 +31,7 @@ final class AudioExportRequest {
         }catch(SecurityException ignored){}
         Intent start=new Intent(activity,MixExportService.class).setAction(MixExportService.START).setData(tree).addFlags(flags)
             .putExtra("token",token).putExtra("gains",gains).putExtra("selected",selected).putExtra("format",format.ordinal()).putExtra("release",release);
-        if(spec!=null)start.putExtra("pan",spec.pan).putExtra("eq",spec.eq).putExtra("fadeIn",spec.fadeIn).putExtra("fadeOut",spec.fadeOut).putExtra("compressor",spec.compressor).putExtra("limiter",spec.limiter);
+        if(spec!=null)start.putExtra("pan",spec.pan).putExtra("eq",spec.eq).putExtra("fadeIn",spec.fadeIn).putExtra("fadeOut",spec.fadeOut).putExtra("compressor",spec.compressor).putExtra("limiter",spec.limiter).putExtra("param",spec.param);
         if(range!=null)start.putExtra("rangeStart",range.start).putExtra("rangeEnd",range.end).putExtra("normalize",range.normalize);
         try{activity.startForegroundService(start);}catch(Exception e){
             if(release!=0)try{activity.getContentResolver().releasePersistableUriPermission(tree,release);}catch(Exception ignored){}

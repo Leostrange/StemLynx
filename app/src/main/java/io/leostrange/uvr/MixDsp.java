@@ -6,23 +6,26 @@ package io.leostrange.uvr;
 final class MixDsp {
     static final int RATE=44100,MAX_FADE=5*RATE;
     static final class Spec {
-        final float[] gains,pan,eq;final long fadeIn,fadeOut;final int compressor;final boolean limiter;
+        final float[] gains,pan,eq,param;final long fadeIn,fadeOut;final int compressor;final boolean limiter;
         Spec(float[] gains,float[] pan,float[] eq,long fadeIn,long fadeOut){
             this(gains,pan,eq,fadeIn,fadeOut,0,false);
         }
         Spec(float[] gains,float[] pan,float[] eq,long fadeIn,long fadeOut,int compressor,boolean limiter){
+            this(gains,pan,eq,fadeIn,fadeOut,compressor,limiter,ParametricEq.defaults(gains==null?0:gains.length));
+        }
+        Spec(float[] gains,float[] pan,float[] eq,long fadeIn,long fadeOut,int compressor,boolean limiter,float[] param){
             MasterDynamics.validate(compressor);this.compressor=compressor;this.limiter=limiter;
             if(gains==null||pan==null||eq==null||pan.length!=gains.length||eq.length!=gains.length*3||fadeIn<0||fadeOut<0||fadeIn>MAX_FADE||fadeOut>MAX_FADE)throw new IllegalArgumentException("Invalid mixer controls");
-            this.gains=gains.clone();this.pan=pan.clone();this.eq=eq.clone();this.fadeIn=fadeIn;this.fadeOut=fadeOut;
+            ParametricEq.validate(param,gains.length);this.param=param.clone();this.gains=gains.clone();this.pan=pan.clone();this.eq=eq.clone();this.fadeIn=fadeIn;this.fadeOut=fadeOut;
             for(float x:gains)if(!Float.isFinite(x)||x<0||x>1)throw new IllegalArgumentException("Invalid gain");
             for(float x:pan)if(!Float.isFinite(x)||x< -1||x>1)throw new IllegalArgumentException("Invalid balance");
             for(float x:eq)if(!Float.isFinite(x)||x< -12||x>12)throw new IllegalArgumentException("Invalid EQ");
         }
         static Spec neutral(float[] gains){return new Spec(gains,new float[gains.length],new float[gains.length*3],0,0);}
-        boolean hasEq(){for(float x:eq)if(x!=0)return true;return false;}
+        boolean hasEq(){if(ParametricEq.active(param))return true;for(float x:eq)if(x!=0)return true;return false;}
         boolean hasDynamics(){return compressor!=0||limiter;}
         boolean hasHistory(){return hasEq()||hasDynamics();}
-        boolean neutral(){if(hasDynamics()||fadeIn!=0||fadeOut!=0)return false;for(float x:pan)if(x!=0)return false;for(float x:eq)if(x!=0)return false;return true;}
+        boolean neutral(){if(hasDynamics()||ParametricEq.active(param)||fadeIn!=0||fadeOut!=0)return false;for(float x:pan)if(x!=0)return false;for(float x:eq)if(x!=0)return false;return true;}
     }
     static double fade(long frame,long frames,long in,long out){
         double v=1;
@@ -32,11 +35,17 @@ final class MixDsp {
     }
     static final class Processor {
         private Spec spec;private final Biquad[][] filters;private final int count;private double peak;private final MasterDynamics dynamics=new MasterDynamics();
-        Processor(Spec initial){count=initial.gains.length;filters=new Biquad[count*2][3];update(initial);}
+        Processor(Spec initial){count=initial.gains.length;filters=new Biquad[count*2][5];update(initial);}
         void update(Spec next){
             if(next.gains.length!=count)throw new IllegalArgumentException("Track count changed");
             for(int i=0;i<count;i++)for(int b=0;b<3;b++)if(spec==null||spec.eq[i*3+b]!=next.eq[i*3+b]){
                 for(int c=0;c<2;c++)filters[i*2+c][b]=next.eq[i*3+b]==0?null:Biquad.at(b,next.eq[i*3+b]);
+            }
+            for(int i=0;i<count;i++)for(int b=0;b<2;b++){
+                int k=i*ParametricEq.STRIDE+b*3;
+                if(spec==null||spec.param[k]!=next.param[k]||spec.param[k+1]!=next.param[k+1]||spec.param[k+2]!=next.param[k+2]){
+                    for(int c=0;c<2;c++)filters[i*2+c][b+3]=next.param[k]==0?null:Biquad.bell(ParametricEq.FREQUENCIES[(int)next.param[k+1]],ParametricEq.Q[(int)next.param[k+2]],next.param[k]);
+                }
             }
             dynamics.configure(next.compressor,next.limiter);spec=next;
         }
@@ -86,6 +95,10 @@ final class MixDsp {
         Biquad(double b0,double b1,double b2,double a0,double a1,double a2){this.b0=b0/a0;this.b1=b1/a0;this.b2=b2/a0;this.a1=a1/a0;this.a2=a2/a0;}
         void reset(){z1=z2=0;}
         double run(double x){double y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;return y;}
+        static Biquad bell(double frequency,double q,float db){
+            double A=Math.pow(10,db/40d),w=2*Math.PI*frequency/RATE,c=Math.cos(w),alpha=Math.sin(w)/(2*q);
+            return new Biquad(1+alpha*A,-2*c,1-alpha*A,1+alpha/A,-2*c,1-alpha/A);
+        }
         static Biquad at(int band,float db){
             double A=Math.pow(10,db/40d),w=2*Math.PI*(band==0?200:band==1?1000:5000)/RATE,c=Math.cos(w),s=Math.sin(w);
             if(band==1){double alpha=s/(2*.8);return new Biquad(1+alpha*A,-2*c,1-alpha*A,1+alpha/A,-2*c,1-alpha/A);}
