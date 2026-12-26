@@ -36,33 +36,10 @@ final class ModelCatalog {
         StringBuilder s=new StringBuilder();for(byte b:md.digest())s.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return s.toString();
     }
     static void download(Item item,File dest,AtomicBoolean stop,Separator.Progress progress)throws Exception{
-        // Prefer StemLynx release assets when available; only missing assets fall back.
-        if(downloadFrom(MIRROR,item,dest,stop,progress,true))return;
-        downloadFrom(BASE,item,dest,stop,progress,false);
-    }
-    private static boolean downloadFrom(String base,Item item,File dest,AtomicBoolean stop,Separator.Progress progress,boolean allowMissing)throws Exception{
-        URL url=new URL(base+item.file);
-        HttpURLConnection conn=(HttpURLConnection)url.openConnection();
-        conn.setConnectTimeout(20000);conn.setReadTimeout(20000);
-        conn.setInstanceFollowRedirects(true);conn.setRequestProperty("Accept-Encoding","identity");
-        try{
-            int code=conn.getResponseCode();
-            if(allowMissing&&(code==404||code==410))return false;
-            if(code!=200)throw new IOException("Ошибка загрузки HTTP "+code);
-            if(!"https".equalsIgnoreCase(conn.getURL().getProtocol()))throw new IOException("Небезопасный адрес загрузки");
-            long declared=conn.getContentLengthLong();
-            if(declared>0&&declared!=item.size)throw new IOException("Размер модели отличается от каталога");
-            long count=0;int last=-1;
-            try(InputStream in=new BufferedInputStream(conn.getInputStream());OutputStream out=new BufferedOutputStream(new FileOutputStream(dest))){
-                byte[] b=new byte[65536];int n;
-                while((n=in.read(b))!=-1){AudioDecode.check(stop);count+=n;if(count>item.size)throw new IOException("Размер модели превышает каталог");out.write(b,0,n);
-                    int pct=(int)(100*count/item.size);if(pct!=last){last=pct;progress.update(pct,"Загрузка "+item.name+" · "+pct+"%");}
-                }
-            }
-            if(count!=item.size)throw new IOException("Загрузка модели неполная");
-            AudioDecode.check(stop);
-            if(!item.modelHash.equals(ModelConfig.hash(dest))||!item.sha256.equals(sha256(dest)))throw new IOException("Контрольная сумма модели не совпадает");
-        return true;
-        }finally{conn.disconnect();}
+        int[] last={-1};
+        ResumableDownload.download(MIRROR+item.file,BASE+item.file,dest,item.size,item.sha256,stop,bytes->{
+            int pct=(int)(100*bytes/item.size);if(pct!=last[0]){last[0]=pct;progress.update(pct,"Загрузка "+item.name+" · "+pct+"%");}
+        });
+        if(!item.modelHash.equals(ModelConfig.hash(dest))){dest.delete();throw new IOException("Хэш модели не совпадает");}
     }
 }

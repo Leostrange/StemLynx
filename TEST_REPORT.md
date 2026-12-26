@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 31)
+
+- 175 JVM tests passed (12 new). Fake HTTP connections exercise the production transfer loop: existing prefix, full-body fallback, shortened and interrupted bodies, cancellation, incorrect Content-Range/length, oversize response rollback, corrupted checksum, mirror-missing fallback, verified file reuse. Storage tests cover old staging names, recent files, active imports, symlinks, installed models, update files and exact hash-name matching.
+- No changes to separation math, model weights, user-config or saved results. APK v2/v3 original signing certificate and 16 KiB alignment verified. Build 31 remains unreleased. Android device download/cleanup UI not tested.
+
+- Real HTTPS smoke via scripts/ResumableDownloadSmoke.java: pinned HTDemucs Lite part7, existing 131,072-byte prefix; first body offset 131,072; final size 552,133 and expected SHA-256 verified. Desktop test environment used its provided proxy CA in a temporary external truststore; production TLS verification unchanged.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 30)
 
 - 163 JVM tests passed (6 new): fixed F/T with dynamic batch, wrong rank/dynamic or mismatched spectral dimensions, huge/impossible shapes, explicit compatible FFT and stem, compensation bounds, serialized config, memory preflight.

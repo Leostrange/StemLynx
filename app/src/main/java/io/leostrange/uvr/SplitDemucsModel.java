@@ -23,33 +23,21 @@ final class SplitDemucsModel {
     static boolean verified(File dir,int i)throws Exception{return present(dir,i)&&SHA[i].equals(ModelCatalog.sha256(part(dir,i)));}
     static void verify(File dir,AtomicBoolean stop)throws Exception{for(int i=0;i<PARTS;i++){AudioDecode.check(stop);if(!verified(dir,i))throw new IOException("HTDemucs Lite: повреждена часть "+(i+1)+". Удалите модель и скачайте заново.");}}
     static boolean remove(Context c){boolean ok=true;File dir=folder(c);for(int i=0;i<PARTS;i++){File f=part(dir,i);if(f.exists()&&!f.delete())ok=false;}return ok;}
+    static long remaining(Context c){long n=0;for(int i=0;i<PARTS;i++)if(!present(folder(c),i))n+=ModelDownloadStore.remaining(c,SHA[i],SIZES[i]);return n;}
+    static long partialBytes(Context c){long n=0;for(int i=0;i<PARTS;i++)if(!present(folder(c),i))n+=ResumableDownload.partial(ModelDownloadStore.part(c,SHA[i]),SIZES[i]);return n;}
     static void download(Context c,AtomicBoolean stop,Separator.Progress progress)throws Exception{
-        File dir=folder(c);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Не удалось создать каталог");
-        long completed=0;
-        for(int i=0;i<PARTS;i++){
-            AudioDecode.check(stop);
-            if(!verified(dir,i)){
-                File tmp=File.createTempFile("htdemucs-lite-",".part",dir);
-                try{
-                    if(dir.getUsableSpace()<SIZES[i]+16L*1024*1024)throw new IOException("Недостаточно места для части модели");
-                    if(!fetch(MIRROR+"htdemucs-lite-part"+i+".onnx",tmp,i,completed,stop,progress,true))fetch(SOURCE+"part"+i+".onnx",tmp,i,completed,stop,progress,false);
-                    if(tmp.length()!=SIZES[i]||!SHA[i].equals(ModelCatalog.sha256(tmp)))throw new IOException("Контрольная сумма части не совпадает");
+        synchronized(ModelDownloadStore.LOCK){
+            File dir=folder(c);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Не удалось создать каталог");
+            long completed=0;
+            for(int i=0;i<PARTS;i++){
+                AudioDecode.check(stop);
+                if(!verified(dir,i)){
+                    File tmp=ModelDownloadStore.ensure(c,SHA[i]);final int index=i;final long prior=completed;int[] last={-1};
+                    ResumableDownload.download(MIRROR+"htdemucs-lite-part"+i+".onnx",SOURCE+"part"+i+".onnx",tmp,SIZES[i],SHA[i],stop,bytes->{int p=(int)((prior+bytes)*100/SIZE);if(p!=last[0]){last[0]=p;progress.update(p,"HTDemucs Lite · часть "+(index+1)+" / "+PARTS);}});
                     AudioDecode.check(stop);java.nio.file.Files.move(tmp.toPath(),part(dir,i).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }finally{tmp.delete();}
+                }
+                completed+=SIZES[i];progress.update((int)(completed*100/SIZE),"HTDemucs Lite · "+(i+1)+" / "+PARTS+" частей");
             }
-            completed+=SIZES[i];progress.update((int)(completed*100/SIZE),"HTDemucs Lite · "+(i+1)+" / "+PARTS+" частей");
         }
-    }
-    private static boolean fetch(String url,File tmp,int index,long prior,AtomicBoolean stop,Separator.Progress progress,boolean fallback)throws Exception{
-        HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setInstanceFollowRedirects(true);conn.setRequestProperty("Accept-Encoding","identity");
-        try{
-            int code=conn.getResponseCode();if(fallback&&(code==404||code==410))return false;
-            if(code!=200||!"https".equalsIgnoreCase(conn.getURL().getProtocol()))throw new IOException("HTTP "+code);
-            long count=0;int last=-1;
-            try(InputStream in=new BufferedInputStream(conn.getInputStream());OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))){
-                byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){AudioDecode.check(stop);count+=n;if(count>SIZES[index])throw new IOException("Неверный размер части");out.write(b,0,n);int p=(int)((prior+count)*100/SIZE);if(p!=last){last=p;progress.update(p,"HTDemucs Lite · часть "+(index+1)+" / "+PARTS);}}
-            }
-            if(count!=SIZES[index])throw new IOException("Неполная загрузка части");return true;
-        }finally{conn.disconnect();}
     }
 }

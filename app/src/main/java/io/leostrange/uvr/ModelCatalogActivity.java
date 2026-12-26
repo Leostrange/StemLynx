@@ -22,7 +22,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<Button> controls=new ArrayList<>();
     private LinearLayout list,taskPanel,operationCard,importCard;private TextView memory,status,taskStatus,demucsMemory,splitMemory;private ProgressBar taskProgress;
-    private Button abort,demucsSelect,splitSelect;private boolean busy;
+    private Button abort,demucsSelect,splitSelect,clearOld,clearParts;private boolean busy;
     private LinearLayout customForm;private File pendingCustom;
     private List<ModelStore.Entry> entries=new ArrayList<>();
     private final Runnable tick=new Runnable(){public void run(){refreshLocks();handler.postDelayed(this,1200);}};
@@ -47,9 +47,15 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private void refreshLocks(){
         boolean processing=processing(),edit=editable();
         memory.setText("ОЗУ: "+RunDiagnostics.memoryText(this)+"\nСвободное место: "+String.format(Locale.ROOT,"%.1f ГиБ",getFilesDir().getUsableSpace()/1073741824d));
+        long installedBytes=0;for(ModelStore.Entry e:entries)installedBytes+=e.file.length();
+        if(DemucsModel.file(this).isFile())installedBytes+=DemucsModel.file(this).length();
+        for(int i=0;i<SplitDemucsModel.PARTS;i++){File f=SplitDemucsModel.part(SplitDemucsModel.folder(this),i);if(f.isFile())installedBytes+=f.length();}
+        long partial=ModelDownloadStore.partialBytes(this),obsolete=ModelDownloadStore.obsoleteBytes(this);
+        memory.append("\nМодели: "+size(installedBytes)+" · Недокачано: "+size(partial)+"\nУстаревшие временные файлы: "+size(obsolete));
         if(processing)status.setText("Разделение выполняется — изменения временно недоступны.");
         else if(!busy)status.setText("Установлено моделей: "+(entries.size()+(DemucsModel.installed(this)?1:0)+(SplitDemucsModel.installed(this)?1:0)));
         for(Button b:controls)enabled(b,edit);
+        if(clearOld!=null)enabled(clearOld,edit&&obsolete>0);if(clearParts!=null)enabled(clearParts,edit&&partial>0);
         if(demucsMemory!=null){boolean ok=enoughRam();demucsMemory.setText(ok?"Проверка ОЗУ пройдена. Работа всё ещё экспериментальная.":"Недостаточно доступной ОЗУ для HTDemucs. Используйте HTDemucs Lite или Kuielab B.");demucsMemory.setTextColor(ok?accent:WARN);if(demucsSelect!=null){enabled(demucsSelect,edit&&ok);demucsSelect.setText(ok?"Выбрать HTDemucs":"Требуется больше ОЗУ");}}
         if(splitMemory!=null){boolean ok=enoughSplitRam();splitMemory.setText(ok?"Проверка ОЗУ пройдена. Android ещё требует тестирования.":"Недостаточно доступной ОЗУ для HTDemucs Lite.");splitMemory.setTextColor(ok?accent:WARN);if(splitSelect!=null){enabled(splitSelect,edit&&ok);splitSelect.setText(ok?"Выбрать HTDemucs Lite":"Требуется больше ОЗУ");}}
     }
@@ -62,27 +68,31 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         Button b=button(label,primary);c.addView(b);b.setOnClickListener(v->{if(editable()){operationCard=c;onClick.run();}});controls.add(b);return b;
     }
     private void render(){
-        if(store==null)return;entries=store.list();list.removeAllViews();operationCard=null;controls.clear();demucsMemory=null;demucsSelect=null;splitMemory=null;splitSelect=null;
+        if(store==null)return;entries=store.list();list.removeAllViews();operationCard=null;controls.clear();clearOld=null;clearParts=null;demucsMemory=null;demucsSelect=null;splitMemory=null;splitSelect=null;
         ModelStore.Entry selected=AppSettings.selected(entries,prefs.getString("selectedModel",""));
         LinearLayout imp=card(list);importCard=imp;imp.addView(label("Импорт ONNX",16,fg,true));imp.addView(label("Модели из каталога UVR, проверенный HTDemucs и собственные классические MDX-Net. Используйте только файлы из надёжных источников.",13,muted,false));action(imp,"Выбрать файл",true,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),IMPORT));
+        LinearLayout storage=card(list);storage.addView(label("Загрузки и очистка",16,fg,true));
+        storage.addView(label("Отмена сохраняет недокачанные модели. Нажмите «Продолжить» у модели, чтобы докачать.",13,muted,false));
+        clearOld=action(storage,"Очистить файлы старше суток",false,()->clean(false));
+        clearParts=action(storage,"Удалить незавершённые загрузки",false,()->UiMenus.confirm(this,"Удалить недокачанные модели?","Прогресс загрузки будет потерян. Установленные модели и результаты разделения останутся.", "Удалить",true,()->clean(true),null,null));
         section("Четыре дорожки");
-        int have=0;long pending=0;for(int i=0;i<3;i++){ModelCatalog.Item it=ModelCatalog.ITEMS[AppSettings.KIT_ITEMS[i]];if(entry(it.modelHash)!=null)have++;else pending+=it.size;}
+        int have=0;long pending=0,kitRemaining=0;for(int i=0;i<3;i++){ModelCatalog.Item it=ModelCatalog.ITEMS[AppSettings.KIT_ITEMS[i]];if(entry(it.modelHash)!=null)have++;else {pending+=it.size;kitRemaining+=ModelDownloadStore.remaining(this,it.sha256,it.size);}}
         boolean kitReady=have==3,kitSelected=kitReady&&AppSettings.mode(prefs)==1;
         LinearLayout kit=item("Kuielab B · набор", "Вокал, бас и ударные выделяются тремя моделями последовательно; остальные инструменты рассчитываются как остаток.", "MDX-Net · CPU · "+size(81400000L), "Ограничения: нужны все три компонента. Четыре WAV и временные дорожки. Пик в тесте ≈ 0,69 ГиБ. Минимум Android не измерен. Подходит для ограниченной ОЗУ.",kitSelected?"Выбран":kitReady?"Установлен":"Установлено "+have+" из 3",kitSelected);
         if(kitReady){if(!kitSelected)action(kit,"Выбрать набор",true,()->selectMode(1));}
-        else {final long missing=pending;action(kit,"Скачать недостающие · "+size(missing),true,()->confirmKit(missing));}
+        else {final long missing=pending,remaining=kitRemaining;action(kit,downloadLabel(missing,remaining),true,()->confirmKit(missing,remaining));}
         boolean liteInstalled=SplitDemucsModel.installed(this),liteSelected=liteInstalled&&AppSettings.mode(prefs)==3;
-        int liteParts=SplitDemucsModel.installedParts(this);long liteMissing=SplitDemucsModel.missing(this);
+        int liteParts=SplitDemucsModel.installedParts(this);long liteMissing=SplitDemucsModel.missing(this),liteRemaining=SplitDemucsModel.remaining(this);
         LinearLayout lite=item("HTDemucs Lite", "Те же четыре источника HTDemucs: ударные, бас, прочие инструменты и вокал. Девять ONNX-графов обрабатываются последовательно; FP16 активации могут изменить результат; экспорт killameep / StemSplitio.", "ONNX · CPU · "+size(SplitDemucsModel.SIZE), "Ограничения: все 9 частей, предварительно 2 ГиБ доступной ОЗУ; до 4 потоков. Пик настольного теста ≈ 0,90 ГиБ (3 фрагмента). Android ещё не проверен.",liteSelected?"Выбран":liteInstalled?"Установлен":"Установлено "+liteParts+" из 9",liteSelected);
         splitMemory=label("",13,WARN,true);lite.addView(splitMemory);
         if(liteInstalled){if(!liteSelected)splitSelect=action(lite,"Выбрать HTDemucs Lite",true,()->{if(enoughSplitRam())selectMode(3);});}
-        else action(lite,"Скачать недостающие · "+size(liteMissing),true,()->UiMenus.confirm(this,"Скачать HTDemucs Lite?",size(liteMissing)+". Части скачиваются по очереди; установленные проверяются.","Скачать",false,()->begin("HTDemucs Lite",liteMissing,()->SplitDemucsModel.download(this,stop,this::progress)),null,null));
+        else action(lite,downloadLabel(liteMissing,liteRemaining),true,()->UiMenus.confirm(this,"HTDemucs Lite","Осталось "+size(liteRemaining)+". Части скачиваются по очереди; установленные проверяются.","Продолжить",false,()->begin("HTDemucs Lite",liteRemaining,()->SplitDemucsModel.download(this,stop,this::progress)),null,null));
         if(liteParts>0)action(lite,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs Lite?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(!SplitDemucsModel.remove(this))toast("Не удалось удалить все части");render();}},null,null));
         boolean dInstalled=DemucsModel.installed(this),dSelected=dInstalled&&AppSettings.mode(prefs)==2;
         LinearLayout d=item("HTDemucs", "Одновременное разделение на ударные, бас, прочие инструменты и вокал (гибридный трансформер).", "ONNX · FP16 веса · CPU · "+size(DemucsModel.SIZE), "Ограничения: не менее 4 ГиБ доступной ОЗУ перед стартом, до 4 потоков CPU. Пик в тесте ≈ 4,56 ГиБ. Не гарантируется работа даже при прохождении проверки.",dSelected?"Выбран":dInstalled?"Установлен":"Не установлен",dSelected);
         demucsMemory=label("",13,WARN,true);d.addView(demucsMemory);
         if(dInstalled){if(!dSelected)demucsSelect=action(d,"Выбрать HTDemucs",true,()->{if(enoughRam())selectMode(2);});action(d,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(!DemucsModel.file(this).delete())toast("Не удалось удалить модель");render();}},null,null));}
-        else action(d,"Скачать · "+size(DemucsModel.SIZE),true,()->UiMenus.confirm(this,"Скачать HTDemucs?",size(DemucsModel.SIZE)+". "+(enoughRam()?"Модель экспериментальная.":"Сейчас недостаточно ОЗУ для обработки. Скачать можно, запустить — нет."),"Скачать",false,()->begin("HTDemucs",DemucsModel.SIZE,()->DemucsModel.download(this,stop,this::progress)),null,null));
+        else action(d,downloadLabel(DemucsModel.SIZE,DemucsModel.remaining(this)),true,()->UiMenus.confirm(this,"HTDemucs","Осталось "+size(DemucsModel.remaining(this))+". "+(enoughRam()?"Модель экспериментальная.":"Сейчас недостаточно ОЗУ для обработки. Скачать можно, запустить — нет."),"Продолжить",false,()->begin("HTDemucs",DemucsModel.remaining(this),()->DemucsModel.download(this,stop,this::progress)),null,null));
         section("Вокал и инструментал");
         for(int i=0;i<6;i++)modelCard(ModelCatalog.ITEMS[i],selected);
         section("Компоненты Kuielab B");
@@ -118,7 +128,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         try{ModelConfig cf=ModelConfig.loadHash(this,it.modelHash);requirements+=" Выход: "+MainActivity.stemName(cf.stem)+" / "+MainActivity.stemName(cf.other())+".";}catch(Exception ignored){}
         LinearLayout c=item(it.name,description(it),"MDX-Net · ONNX · "+size(it.size),requirements,active?"Выбрана":e!=null?"Установлена":"Не установлена",active);
         if(e!=null)installedActions(c,e,active);
-        else action(c,"Скачать · "+size(it.size),true,()->begin(it.name,it.size,()->download(it,this::progress)));
+        else action(c,downloadLabel(it.size,ModelDownloadStore.remaining(this,it.sha256,it.size)),true,()->begin(it.name,ModelDownloadStore.remaining(this,it.sha256,it.size),()->download(it,this::progress)));
     }
     private void installedActions(LinearLayout c,ModelStore.Entry e,boolean active){
         if(!active)action(c,"Выбрать модель",true,()->{prefs.edit().putString("selectedModel",e.id).putInt("mode",0).apply();render();toast("Модель выбрана");});
@@ -135,14 +145,24 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     }
     private void begin(String name,long expected,Work work){
         if(!startTask(name,expected))return;
-        worker.execute(()->{try{work.run();finished("Установка завершена");}catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}});
+        worker.execute(()->{try{work.run();finished("Установка завершена");}catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено · сохранённые части можно докачать":"Ошибка: "+message(e));}});
+    }
+    private String downloadLabel(long total,long remaining){
+        if(remaining==0)return "Проверить и установить";
+        return (remaining<total?"Продолжить · ":"Скачать · ")+size(remaining);
+    }
+    private void clean(boolean partial){
+        if(!startTask("Очистка",0))return;
+        worker.execute(()->{try{long removed=ModelDownloadStore.clear(this,partial);finished("Освобождено "+size(removed));}catch(Exception e){finished("Ошибка: "+message(e));}});
     }
     private void download(ModelCatalog.Item item,Separator.Progress callback)throws Exception{
-        File temp=File.createTempFile("model-",".part",getCacheDir());
-        try{ModelCatalog.download(item,temp,stop,callback);AudioDecode.check(stop);if(!item.modelHash.equals(ModelConfig.hash(temp)))throw new IOException("Хэш модели не совпадает");store.install(temp,item.file);}finally{temp.delete();}
+        synchronized(ModelDownloadStore.LOCK){
+            File temp=ModelDownloadStore.ensure(this,item.sha256);
+            ModelCatalog.download(item,temp,stop,callback);AudioDecode.check(stop);store.install(temp,item.file);
+        }
     }
-    private void confirmKit(long bytes){
-        UiMenus.confirm(this,"Скачать набор Kuielab B?",size(bytes)+" · установленные компоненты не загружаются повторно.","Скачать",false,()->begin("Kuielab B",bytes,()->{
+    private void confirmKit(long bytes,long remaining){
+        UiMenus.confirm(this,"Скачать набор Kuielab B?","Осталось "+size(remaining)+" · установленные компоненты не загружаются повторно.","Продолжить",false,()->begin("Kuielab B",remaining,()->{
             long done=0;for(int i=0;i<3;i++){ModelCatalog.Item it=ModelCatalog.ITEMS[AppSettings.KIT_ITEMS[i]];if(entry(it.modelHash)!=null)continue;long before=done;download(it,(p,s)->progress((int)((before+it.size*p/100L)*100/bytes),s));done+=it.size;}
         }),null,null);
     }
@@ -161,7 +181,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private void importFile(Uri uri,String name){
         File tmp=null;
         try{
-            tmp=File.createTempFile("custom-mdx-",".part",getCacheDir());
+            tmp=ModelDownloadStore.newImport(this);
             long copied=0;
             try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))){
                 if(in==null)throw new IOException("Не удалось открыть файл");
@@ -191,11 +211,11 @@ public final class ModelCatalogActivity extends BaseUiActivity {
             CustomMdx.Shape shape=CustomModelProbe.check(tmp,stop);AudioDecode.check(stop);
             File staged=tmp;tmp=null;
             runOnUiThread(()->{
-                if(isDestroyed()||stop.get()){staged.delete();if(!isDestroyed())finished("Отменено");return;}
+                if(isDestroyed()||stop.get()){ModelDownloadStore.releaseImport(staged);if(!isDestroyed())finished("Отменено");return;}
                 pendingCustom=staged;showCustomForm(name,shape,sha,null);
             });
         }catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}
-        finally{if(tmp!=null)tmp.delete();}
+        finally{ModelDownloadStore.releaseImport(tmp);}
     }
     private boolean frozen(String id){RecoveryPlan p=jobs.recovery();return jobs.hasRetry()&&p!=null&&p.model.equals(id);}
     private void editCustom(ModelStore.Entry entry){
@@ -237,13 +257,13 @@ public final class ModelCatalogActivity extends BaseUiActivity {
                 worker.execute(()->{
                     try{AudioDecode.check(stop);if(existing!=null)store.updateCustom(existing,cfg);else store.installCustom(staged,name,sha,cfg);finished("Параметры сохранены");}
                     catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}
-                    finally{if(staged!=null)staged.delete();}
+                    finally{if(staged!=null)ModelDownloadStore.releaseImport(staged);}
                 });
             }catch(Exception e){error.setText(message(e));}
         });
         operationCard.post(()->{if(!isDestroyed())form.requestRectangleOnScreen(new android.graphics.Rect(0,0,form.getWidth(),Math.min(form.getHeight(),dp(400))));});
     }
-    private void cancelCustom(){stop.set(true);if(pendingCustom!=null){pendingCustom.delete();pendingCustom=null;}customForm=null;finished("Отменено");}
+    private void cancelCustom(){stop.set(true);if(pendingCustom!=null){ModelDownloadStore.releaseImport(pendingCustom);pendingCustom=null;}customForm=null;finished("Отменено");}
     @Override public void onBackPressed(){if(customForm!=null){cancelCustom();return;}if(busy)UiMenus.confirm(this,"Отменить операцию?","Дождитесь завершения либо отмените текущую операцию.","Отменить",true,()->{stop.set(true);taskStatus.setText("Отмена…");},null,null);else finish();}
-    @Override protected void onDestroy(){handler.removeCallbacks(tick);stop.set(true);if(pendingCustom!=null)pendingCustom.delete();worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){handler.removeCallbacks(tick);stop.set(true);ModelDownloadStore.releaseImport(pendingCustom);worker.shutdownNow();super.onDestroy();}
 }

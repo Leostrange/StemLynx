@@ -17,30 +17,15 @@ final class DemucsModel {
     static void verify(File f)throws Exception{
         if(f.length()!=SIZE||!SHA.equals(ModelCatalog.sha256(f)))throw new IOException("Контрольная сумма HTDemucs не совпадает");
     }
+    static long remaining(Context c){return ModelDownloadStore.remaining(c,SHA,SIZE);}
     static void download(Context c,AtomicBoolean stop,Separator.Progress progress)throws Exception{
-        File dest=file(c),dir=dest.getParentFile();
-        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Не удалось создать каталог");
-        File tmp=File.createTempFile("htdemucs-",".part",dir);
-        try{
-            if(!fetch(MIRROR,tmp,stop,progress,true))fetch(SOURCE,tmp,stop,progress,false);
-            verify(tmp);AudioDecode.check(stop);
-            if(!tmp.renameTo(dest))throw new IOException("Не удалось установить HTDemucs");
-        }finally{tmp.delete();}
-    }
-    private static boolean fetch(String url,File tmp,AtomicBoolean stop,Separator.Progress progress,boolean fallback)throws Exception{
-        HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();
-        conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setInstanceFollowRedirects(true);conn.setRequestProperty("Accept-Encoding","identity");
-        try{
-            int code=conn.getResponseCode();
-            if(fallback&&(code==404||code==410))return false;
-            if(code!=200||!"https".equalsIgnoreCase(conn.getURL().getProtocol()))throw new IOException("HTTP "+code);
-            long count=0;int last=-1;
-            try(InputStream in=new BufferedInputStream(conn.getInputStream());OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))){
-                byte[] b=new byte[65536];int n;
-                while((n=in.read(b))!=-1){AudioDecode.check(stop);count+=n;if(count>SIZE)throw new IOException("Неверный размер модели");out.write(b,0,n);int p=(int)(100*count/SIZE);if(p!=last){last=p;progress.update(p,"HTDemucs · "+p+"%");}}
-            }
-            if(count!=SIZE)throw new IOException("Неполная загрузка HTDemucs");
-            return true;
-        }finally{conn.disconnect();}
+        synchronized(ModelDownloadStore.LOCK){
+            File dest=file(c),dir=dest.getParentFile();
+            if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Не удалось создать каталог");
+            File tmp=ModelDownloadStore.ensure(c,SHA);int[] last={-1};
+            ResumableDownload.download(MIRROR,SOURCE,tmp,SIZE,SHA,stop,bytes->{int p=(int)(100*bytes/SIZE);if(p!=last[0]){last[0]=p;progress.update(p,"HTDemucs · "+p+"%");}});
+            AudioDecode.check(stop);
+            java.nio.file.Files.move(tmp.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 }
