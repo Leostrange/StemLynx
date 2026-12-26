@@ -9,7 +9,8 @@
       "uvr_tail_md5": "53c4baf4d12c3e6c3831bb8f5b532b93",
       "sha256": "8289784cda38543ff431add4070662813311a8cccfc0112ca82f76d9dba2b4ca",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_Main.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 1344432
     },
     {
       "name": "Inst HQ 3",
@@ -19,7 +20,8 @@
       "uvr_tail_md5": "55657dd70583b0fedfba5f67df11d711",
       "sha256": "317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 1350960
     },
     {
       "name": "Inst HQ 5",
@@ -29,7 +31,8 @@
       "uvr_tail_md5": "cb790d0c913647ced70fc6b38f5bea1a",
       "sha256": "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_5.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 1134640
     },
     {
       "name": "Voc FT",
@@ -39,7 +42,8 @@
       "uvr_tail_md5": "77d07b2667ddf05b9e3175941b4454a0",
       "sha256": "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 1347280
     },
     {
       "name": "Kim Vocal 2",
@@ -49,7 +53,8 @@
       "uvr_tail_md5": "970b3f9492014d18fefeedfe4773cb42",
       "sha256": "ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/Kim_Vocal_2.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 1342848
     },
     {
       "name": "Karaoke 2",
@@ -59,7 +64,8 @@
       "uvr_tail_md5": "1d64a6d2c30f709b8c9b4ce1366d96ee",
       "sha256": "bf32e15105a09c0f7dddd2b67346146334d6f3ecb399ed7638eba2ab07cbf5f4",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_KARA_2.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 932156
     },
     {
       "name": "Kuielab B Vocals",
@@ -69,7 +75,8 @@
       "uvr_tail_md5": "6b31de20e84392859a3d09d43f089515",
       "sha256": "9b7dcb9d878acb0f3e64ff3fd27750faae96577013f6d50f5996875bf4250713",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_vocals.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 662448
     },
     {
       "name": "Kuielab B Bass",
@@ -79,7 +86,8 @@
       "uvr_tail_md5": "c3b29bdce8c4fa17ec609e16220330ab",
       "sha256": "b4b7080fe501d0bece62076c5d4eda4d6590c5207ed78ec84a57bac0740a061d",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_bass.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 663848
     },
     {
       "name": "Kuielab B Drums",
@@ -89,7 +97,8 @@
       "uvr_tail_md5": "4910e7827f335048bdac11fa967772f9",
       "sha256": "a6fecee758059b33ed99f6dabba297439b3e7cacfac4b1097bd324aff8052208",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_drums.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 373760
     },
     {
       "name": "Kuielab B Other",
@@ -99,7 +108,8 @@
       "uvr_tail_md5": "65ab5919372a128e4167f5e01a8fda85",
       "sha256": "b0d0b63950ac332333fea2d58f68c92fd3ab0aae071398c2a8beeae1ad15b655",
       "source_url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/kuielab_b_other.onnx",
-      "mirror_status": "not_published_license_unverified"
+      "mirror_status": "not_published_license_unverified",
+      "desktop_peak_rss_kib": 656004
     }
   ],
   "demucs": {
@@ -126,5 +136,15 @@
       2,
       343980
     ]
+  },
+  "desktop_benchmark": {
+    "platform": "Linux x86_64",
+    "onnxruntime": "1.20.0",
+    "threads": 2,
+    "quality": "FAST",
+    "input_frames": 22050,
+    "kit_peak_rss_kib": 758932,
+    "htdemucs_basic_peak_rss_kib": 4782640,
+    "note": "Observed whole process RSS, not Android minimum. HTDemucs one 7.8 s window."
   }
 }

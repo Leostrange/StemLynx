@@ -21,9 +21,10 @@ final class ModelStore {
     }
     Entry install(File tmp,String name)throws Exception{
         String id=ModelConfig.hash(tmp);ModelConfig cfg=ModelConfig.loadHash(ctx,id);ModelCatalog.verifyKnown(tmp,id);
+        Entry previous=AppSettings.selected(list(),prefs.getString("selectedModel",""));
         File dest=new File(dir,id+".onnx");
         Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.REPLACE_EXISTING);
-        prefs.edit().putString("name."+id,name).putString("selectedModel",id).apply();
+        prefs.edit().putString("name."+id,name).putString("selectedModel",previous==null?id:previous.id).apply();
         return new Entry(id,name,dest,cfg);
     }
     void migrate()throws Exception{
@@ -41,6 +42,6 @@ final class ModelStore {
     }
     boolean delete(Entry entry){
         if(!entry.file.delete())return false;
-        prefs.edit().remove("name."+entry.id).remove("selectedModel").apply();return true;
+        SharedPreferences.Editor editor=prefs.edit().remove("name."+entry.id);if(entry.id.equals(prefs.getString("selectedModel","")))editor.remove("selectedModel");editor.apply();return true;
     }
 }

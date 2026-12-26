@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class DemucsModel {
     static final String NAME="htdemucs_fp16weights.onnx";
+    static final long MIN_AVAILABLE_RAM=ModelRequirements.DEMUCS_MIN_AVAILABLE;
     static final long SIZE=165612636L;
     static final String SHA="d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a";
     static final String SOURCE="https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/d54ed9eb60e258ea82131c6ee14578628816456a/"+NAME;

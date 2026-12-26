@@ -1,3 +1,21 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 11)
+
+- All ten MDX weights verified by SHA-256 and UVR tail hash; real inference on 22,050 synthetic stereo frames, two output WAVs the expected length; ORT 1.20.0, CPU fast quality, two threads. Peak RSS (desktop Linux x86_64, not Android minimum):
+- Inst HQ 5: 1134640 KiB (1.08 GiB)
+- Kim Vocal 2: 1342848 KiB (1.28 GiB)
+- Kuielab B Vocals: 662448 KiB (0.63 GiB)
+- Kuielab B Bass: 663848 KiB (0.63 GiB)
+- Kuielab B Drums: 373760 KiB (0.36 GiB)
+- Inst HQ 3: 1350960 KiB (1.29 GiB)
+- Voc FT: 1347280 KiB (1.28 GiB)
+- UVR Main: 1344432 KiB (1.28 GiB)
+- Kuielab B Other: 656004 KiB (0.63 GiB)
+- Karaoke 2: 932156 KiB (0.89 GiB)
+- Full Kuielab B kit: 758,932 KiB; four correct WAVs, reconstruction max 2 PCM LSB.
+- HTDemucs: BASIC_OPT 4,782,640 KiB; ALL_OPT 4,782,144 KiB; ALL_OPT with prepacking disabled 5,121,960 KiB. No meaningful peak reduction; retained 4 GiB preflight floor, not a guarantee.
+- 28 JVM tests; SDK35 APK signed and aligned. No emulator/device UI or Android inference verification.
+- Catalog displays observations as measured desktop peak, not requirements; only HTDemucs has a hard RAM gate.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 10)
 
 - APK built with SDK 35, v2/v3 signature and 16 KiB alignment passed. Same application ID and signing certificate.

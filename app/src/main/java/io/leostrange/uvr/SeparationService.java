@@ -91,7 +91,7 @@ public final class SeparationService extends Service {
             progress(id,0,"Декодирование аудио…");log.event("decode",true);long samples=AudioDecode.decode(this,input,pcm,stop);AudioDecode.check(stop);
             log.event("decoded frames="+samples,true);
             if(samples>0xffffffd0L/4)throw new IOException("Аудиофайл слишком длинный для WAV");
-            long required=out.length*(44L+samples*4L);
+            long required=ModelRequirements.outputBytes(samples,out.length,four&&!demucs);
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
             if(demucs)checkDemucsMemory();
             Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);progress(id,v,s);}};
@@ -126,7 +126,7 @@ public final class SeparationService extends Service {
     }
     private void checkDemucsMemory()throws IOException{
         ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);
-        if(m.availMem<4L*1024*1024*1024)throw new IOException("HTDemucs: требуется 4 ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
+        if(!ModelRequirements.demucsAvailable(m.availMem))throw new IOException("HTDemucs: требуется 4 ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
     }
     private String message(Throwable e){return e.getMessage()!=null?e.getMessage():e.getClass().getSimpleName();}
     private void progress(String id,int p,String text){

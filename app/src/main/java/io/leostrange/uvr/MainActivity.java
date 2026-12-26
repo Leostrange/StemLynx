@@ -38,7 +38,7 @@ public final class MainActivity extends BaseUiActivity {
         spacer(root,14);
         LinearLayout operation=card(root);operation.addView(label("Разделение",19,fg,true));
         summary=label("",14,muted,false);operation.addView(summary);
-        configure=button("Выбрать модель в настройках",false);operation.addView(configure);configure.setOnClickListener(v->openSettings());
+        configure=button("Открыть каталог моделей",false);operation.addView(configure);configure.setOnClickListener(v->startActivity(new Intent(this,ModelCatalogActivity.class)));
         start=button("Разделить аудио",true);operation.addView(start);start.setOnClickListener(v->beginWithPermission());
         jobPanel=column();spacer(jobPanel,14);
         LinearLayout statusRow=row();status=label("",13,muted,false);statusRow.addView(status,new LinearLayout.LayoutParams(0,-2,1));
@@ -58,6 +58,14 @@ public final class MainActivity extends BaseUiActivity {
     @Override protected void onStop(){handler.removeCallbacks(tick);super.onStop();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);loadSettings();syncJob();}
     private void openSettings(){if(!exportBusy)startActivity(new Intent(this,SettingsActivity.class));}
+    private String demucsSummary="";private long lastMemoryRefresh;
+    private void updateDemucsAvailability(){
+        if(!demucs)return;
+        android.app.ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);
+        boolean installed=DemucsModel.installed(this);ready=installed&&ModelRequirements.demucsAvailable(m.availMem);
+        summary.setText(demucsSummary+"\n"+(installed?(ready?"":"Недостаточно ОЗУ · ")+String.format(java.util.Locale.ROOT,"%.1f / 4 ГиБ доступно",m.availMem/1073741824d):"Модель не установлена"));
+        lastMemoryRefresh=android.os.SystemClock.elapsedRealtime();
+    }
     private void loadSettings(){
         try{
             ModelStore store=new ModelStore(this,prefs);store.migrate();entries=store.list();
@@ -65,7 +73,8 @@ public final class MainActivity extends BaseUiActivity {
             four=AppSettings.mode(prefs)==1;demucs=AppSettings.mode(prefs)==2;ready=demucs?DemucsModel.installed(this):four?AppSettings.kitReady(entries):selectedModel!=null;
             String name=demucs?"4 дорожки · HTDemucs (эксперимент)":four?"4 дорожки · Kuielab B":selectedModel==null?"2 дорожки · модель не выбрана":"2 дорожки · "+selectedModel.name.replaceFirst("\\.onnx$","");
             summary.setText(name+"\n"+(demucs?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY)[AppSettings.quality(prefs)]);
-            configure.setText(demucs?"Скачать HTDemucs в настройках":four?"Установить набор в настройках":"Выбрать модель в настройках");
+            if(demucs){demucsSummary=summary.getText().toString();updateDemucsAvailability();}
+            configure.setText("Открыть каталог моделей");
         }catch(Exception e){ready=false;summary.setText("Модели недоступны: "+e.getMessage());}
         syncJob();
     }
@@ -73,6 +82,7 @@ public final class MainActivity extends BaseUiActivity {
         if(jobs==null||status==null)return;
         jobs.reconcile(SeparationService.activeId);
         JobStore.State s=jobs.state();boolean busy=s.busy()||SeparationService.activeId!=null;
+        if(demucs&&!busy&&android.os.SystemClock.elapsedRealtime()-lastMemoryRefresh>=2000)updateDemucsAvailability();
         if(!exportBusy){
             boolean visible=busy||JobLifecycle.FAILED.equals(s.status)||JobLifecycle.CANCELLED.equals(s.status)||JobLifecycle.DONE.equals(s.status);
             jobPanel.setVisibility(visible?View.VISIBLE:View.GONE);
