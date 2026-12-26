@@ -7,6 +7,10 @@ final class MultiSeparator {
     static final String[] STEMS={"Vocals","Bass","Drums","Other"};
     static void run(File[] models,ModelConfig[] configs,File mix,long length,File[] outputs,File tempDir,
                     int threads,Separator.Quality quality,AtomicBoolean stop,Separator.Progress progress)throws Exception{
+        run(models,configs,mix,length,outputs,tempDir,threads,quality,false,stop,progress);
+    }
+    static void run(File[] models,ModelConfig[] configs,File mix,long length,File[] outputs,File tempDir,
+                    int threads,Separator.Quality quality,boolean xnnpack,AtomicBoolean stop,Separator.Progress progress)throws Exception{
         if(models.length!=3||configs.length!=3||outputs.length!=4)throw new IllegalArgumentException();
         File[] raw=new File[3];
         try{
@@ -15,7 +19,7 @@ final class MultiSeparator {
                 raw[i]=File.createTempFile("stem-"+i+"-",".pcm",tempDir);
                 int index=i;
                 try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(raw[i]),65536))){
-                    Separator.runToSink(models[i],configs[i],mix,length,threads,quality,stop,
+                    Separator.runToSink(models[i],configs[i],mix,length,threads,quality,ResidualCleanup.Mode.OFF,xnnpack,stop,
                             (p,s)->progress.update(index*30+p*30/100,STEMS[index]+" · "+s),
                             (l,r,ml,mr)->{out.writeInt(Integer.reverseBytes(Float.floatToIntBits(l)));out.writeInt(Integer.reverseBytes(Float.floatToIntBits(r)));});
                 }

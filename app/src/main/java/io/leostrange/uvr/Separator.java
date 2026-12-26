@@ -21,8 +21,11 @@ final class Separator {
         run(model,cfg,pcm,length,primary,residual,threads,quality,ResidualCleanup.Mode.OFF,stop,progress);
     }
     static void run(File model,ModelConfig cfg,File pcm,long length,File primary,File residual,int threads,Quality quality,ResidualCleanup.Mode cleanup,AtomicBoolean stop,Progress progress)throws Exception{
+        run(model,cfg,pcm,length,primary,residual,threads,quality,cleanup,false,stop,progress);
+    }
+    static void run(File model,ModelConfig cfg,File pcm,long length,File primary,File residual,int threads,Quality quality,ResidualCleanup.Mode cleanup,boolean xnnpack,AtomicBoolean stop,Progress progress)throws Exception{
         try(Wav a=new Wav(primary);Wav b=new Wav(residual)){
-            runToSink(model,cfg,pcm,length,threads,quality,cleanup,stop,progress,(l,r,ml,mr)->{a.add(l,r);b.add(ml-l,mr-r);});
+            runToSink(model,cfg,pcm,length,threads,quality,cleanup,xnnpack,stop,progress,(l,r,ml,mr)->{a.add(l,r);b.add(ml-l,mr-r);});
         }
         progress.update(100,"Готово");
     }
@@ -31,6 +34,9 @@ final class Separator {
         runToSink(model,cfg,pcm,length,threads,quality,ResidualCleanup.Mode.OFF,stop,progress,sink);
     }
     static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,ResidualCleanup.Mode requested,AtomicBoolean stop,Progress progress,Sink sink)throws Exception{
+        runToSink(model,cfg,pcm,length,threads,quality,requested,false,stop,progress,sink);
+    }
+    static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,ResidualCleanup.Mode requested,boolean xnnpack,AtomicBoolean stop,Progress progress,Sink sink)throws Exception{
         if(length<=0||pcm.length()!=length*8L)throw new IOException("Некорректная длина PCM");
         ResidualCleanup.Mode cleanup=ResidualCleanup.effective(requested,cfg.stem);
         boolean vocals="Vocals".equalsIgnoreCase(cfg.stem);
@@ -41,8 +47,12 @@ final class Separator {
         long[] shape={1,4,cfg.freq,cfg.frames};
         OrtEnvironment env=OrtEnvironment.getEnvironment();
         try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()){
-            options.setIntraOpNumThreads(threads);
+            options.setIntraOpNumThreads(xnnpack?1:threads);
             options.setInterOpNumThreads(1);
+            if(xnnpack){
+                options.addConfigEntry("session.intra_op.allow_spinning","0");
+                options.addXnnpack(Collections.singletonMap("intra_op_num_threads",Integer.toString(threads)));
+            }
             options.setMemoryPatternOptimization(false);
             options.setCPUArenaAllocator(false);
             progress.update(10,"Загрузка MDX-Net…");

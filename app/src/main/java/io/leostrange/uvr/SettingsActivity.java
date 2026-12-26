@@ -8,7 +8,7 @@ import java.util.*;
 
 public final class SettingsActivity extends BaseUiActivity {
     private SharedPreferences prefs;private JobStore jobs;
-    private DropdownField mode,quality,threads,cleanup;private TextView modelInfo,lockInfo,qualityInfo,cleanupInfo;private Button catalog;private LinearLayout cleanupPanel;private boolean cleanupSupported;
+    private DropdownField mode,quality,threads,cleanup,backend;private LinearLayout backendPanel;private TextView modelInfo,lockInfo,qualityInfo,cleanupInfo;private Button catalog;private LinearLayout cleanupPanel;private boolean cleanupSupported;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,800);}};
     @Override public void onCreate(Bundle b){
@@ -28,6 +28,11 @@ public final class SettingsActivity extends BaseUiActivity {
         engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
         threads.setOnSelectionChanged(i->prefs.edit().putInt("threadIndex",i).apply());
         engine.addView(label("Автоматически: 1–4 потока в зависимости от доступной ОЗУ и CPU. Ручной выбор сохраняется.",12,muted,false));
+        spacer(engine,10);backendPanel=column();backendPanel.addView(label("Вычислительный профиль",14,muted,false));
+        backend=new DropdownField(this);backend.setItems(AppSettings.BACKENDS);backend.setSelection(AppSettings.xnnpack(prefs)?1:0);backendPanel.addView(backend);
+        backend.setOnSelectionChanged(i->prefs.edit().putInt("backend",i).apply());
+        backendPanel.addView(label("XNNPACK — экспериментальный CPU-профиль MDX-Net и Kuielab B. При ошибке ONNX повторяем обработку на обычном CPU; ускорение не гарантируется.",12,muted,false));engine.addView(backendPanel);
+        if(Build.VERSION.SDK_INT>=31)engine.addView(label("SoC: "+Build.SOC_MANUFACTURER+" "+Build.SOC_MODEL,12,muted,false));
         spacer(root,14);LinearLayout library=card(root);library.addView(label("Модели",19,fg,true));modelInfo=label("",14,muted,false);library.addView(modelInfo);
         catalog=button("Каталог моделей  ›",true);library.addView(catalog);catalog.setOnClickListener(v->startActivity(new Intent(this,ModelCatalogActivity.class)));
         spacer(root,18);View divider=new View(this);divider.setBackgroundColor(0xff344052);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
@@ -41,6 +46,7 @@ public final class SettingsActivity extends BaseUiActivity {
     private void refresh(){
         boolean processing=jobs.state().busy()||SeparationService.activeId!=null;
         lockInfo.setVisibility(processing?View.VISIBLE:View.GONE);lockInfo.setText(processing?"Идёт разделение. Изменения моделей доступны после завершения.":"");
+        backendPanel.setVisibility(AppSettings.mode(prefs)<2?View.VISIBLE:View.GONE);backend.setEnabled(!processing);
         mode.setEnabled(!processing);quality.setEnabled(!processing);threads.setEnabled(!processing);cleanup.setEnabled(!processing&&cleanupSupported);
     }
     private void refreshModel(){
@@ -70,5 +76,5 @@ public final class SettingsActivity extends BaseUiActivity {
         Button close=button("Закрыть",false);body.addView(close);close.setOnClickListener(v->dialog.dismiss());dialog.setContentView(body);dialog.show();
         android.view.Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));w.setDimAmount(.22f);w.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32)),Math.min(dp(620),(int)(getResources().getDisplayMetrics().heightPixels*.83f)));}
     }
-    @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();if(cleanup!=null)cleanup.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
+    @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();if(cleanup!=null)cleanup.dismiss();if(backend!=null)backend.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
 }

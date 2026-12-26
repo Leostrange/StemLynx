@@ -97,19 +97,30 @@ public final class SeparationService extends Service {
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
             if(demucs)checkDemucsMemory(splitDemucs);
             Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);progress(id,v,s);}};
+            final boolean requestedXnnpack=request.getBooleanExtra("xnnpack",false);
+            boolean supported=false;
+            if(requestedXnnpack&&!demucs)try{supported=ai.onnxruntime.OrtEnvironment.getAvailableProviders().contains(ai.onnxruntime.OrtProvider.XNNPACK);}catch(LinkageError|RuntimeException ignored){}
+            final boolean useXnnpack=BackendPolicy.useXnnpack(requestedXnnpack,demucs,supported);
+            log.event("backend_requested="+(requestedXnnpack?"XNNPACK":"CPU")+" backend_attempt="+(useXnnpack?"XNNPACK+CPU":"CPU"),true);
+            final File inputPcm=pcm;
+            long inferenceStart=SystemClock.elapsedRealtime();boolean usedXnnpack=false;
             String[] stems;
             if(demucs){
                 if(splitDemucs)SplitDemucsSeparator.run(SplitDemucsModel.folder(this),pcm,samples,out,threads,quality,stop,callback);else DemucsSeparator.run(DemucsModel.file(this),pcm,samples,out,threads,quality,stop,callback);stems=DemucsSeparator.STEMS.clone();
             }else if(four){
                 File[] paths=new File[3];ModelConfig[] configs=new ModelConfig[3];
                 for(int i=0;i<3;i++){paths[i]=kit[i].file;configs[i]=kit[i].config;}
-                MultiSeparator.run(paths,configs,pcm,samples,out,dir,threads,quality,stop,callback);stems=MultiSeparator.STEMS.clone();
+                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->MultiSeparator.run(paths,configs,inputPcm,samples,out,dir,threads,quality,x,stop,callback),()->{log.event("backend_fallback=CPU",true);progress(id,0,"Повтор на CPU…");});
+                stems=MultiSeparator.STEMS.clone();
             }else{
                 ResidualCleanup.Mode cleanup=ResidualCleanup.effective(ResidualCleanup.Mode.at(request.getIntExtra("cleanup",0)),chosen.config.stem);
                 log.event("residual_cleanup="+cleanup.name(),true);
-                Separator.run(chosen.file,chosen.config,pcm,samples,out[0],out[1],threads,quality,cleanup,stop,callback);
+                final ModelStore.Entry model=chosen;
+                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->Separator.run(model.file,model.config,inputPcm,samples,out[0],out[1],threads,quality,cleanup,x,stop,callback),()->{log.event("backend_fallback=CPU",true);progress(id,0,"Повтор на CPU…");});
                 stems=new String[]{chosen.config.stem,chosen.config.other()};
             }
+            long inferenceMs=SystemClock.elapsedRealtime()-inferenceStart;
+            log.event(String.format(java.util.Locale.ROOT,"backend_completed=%s inference_ms=%d audio_seconds=%.3f real_time_factor=%.3f",usedXnnpack?"XNNPACK+CPU (partition not measured)":"CPU",inferenceMs,samples/44100d,inferenceMs/1000d/(samples/44100d)),true);
             AudioDecode.check(stop);
             for(File f:out)if(!f.isFile()||f.length()!=44L+samples*4L)throw new IOException("Результат записан не полностью");
             completed=jobs.complete(id,inputName,stems,samples);

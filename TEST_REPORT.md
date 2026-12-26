@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 16)
+
+- 56 JVM tests passed (7 new): provider eligibility, single retry on linkage failure, no retry after success, disk failure, cancellation, CPU/second failure or OOM.
+- Compiled against actual ONNX Runtime Android 1.20.0 Java API; XNNPACK provider symbols present in packaged ARM64 native library. This does not demonstrate node assignment, throughput or target-phone support.
+- Experimental XNNPACK for MDX/Kuielab only, default CPU unchanged. CPU fallback handles session/run ORT exceptions or linkage failures by restarting from the beginning with fresh output streams; no concurrent model sessions. Demucs unaffected.
+- Diagnostics include requested/completed backend, fallback, inference elapsed time (including retry), audio duration and real-time factor; existing memory sampling retained. No target-device inference or benchmark performed.
+- SDK 35 package signed with previous certificate; v2/v3 and 16 KiB alignment verified. Build 16 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 15)
 
 - 49 JVM tests passed (5 added): format metadata, unchanged single-stem WAV, FLAC framing/CRC, both MP3 bitrate headers and cancellation.
