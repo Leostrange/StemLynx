@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 29)
+
+- 157 JVM tests passed (7 new): auto cold start, timing threshold and slow backend rejection, memory/thermal/power/duration gates, pending native attempt, manual override/provider gating, profile separation and V3/V2 journal compatibility, automatic-only thermal thread limits.
+- Desktop ORT 1.20 exposed [CPU] only. Android ARM64 library contains XNNPACK provider strings; actual backend availability, graph partition and speed on a handset were not measured. No claim of hardware NPU/GPU acceleration.
+- UVR Main, same SHA-256 verified model and synthetic 88,200-frame PCM as Build 28, BALANCED+ADAPTIVE, CPU 2 threads: both WAVs byte-identical to Build 28; mixture reconstruction max 1 PCM16 LSB.
+- APK v2/v3 original signing certificate and 16 KiB alignment verified. Build 29 unreleased; no physical Android test.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 28)
 
 - 150 JVM tests passed (6 new). Continuous gain at internal block boundaries, low-level aligned leakage and short tail, silence/padding, linked peak scaling, invalid stereo pair, synthetic orthogonal background preservation.

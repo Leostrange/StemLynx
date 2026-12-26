@@ -20,4 +20,11 @@ final class CpuProfile {
         if(requested==0&&lite&&available<7*GIB/2)return 1;
         return choose(requested,processors,available,demucs,lowMemory);
     }
+    static int chooseDevice(int requested,int processors,long available,boolean demucs,boolean lite,boolean lowMemory,int resource,int thermal,boolean powerSave){
+        int threads=chooseResource(requested,processors,available,demucs,lite,lowMemory,resource);
+        if(requested>0)return threads;
+        if(thermal>=3)return 1;
+        if(thermal>=2||powerSave)return Math.min(threads,2);
+        return threads;
+    }
 }

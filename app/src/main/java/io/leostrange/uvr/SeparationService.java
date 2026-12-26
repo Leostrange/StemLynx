@@ -85,13 +85,13 @@ public final class SeparationService extends Service {
         }
     }
     private JobStore.Result processItem(String id,String inputName,Intent request,File dir,Separator.Progress report)throws Exception{
-        File pcm=null;RunDiagnostics trace=null;
+        File pcm=null;RunDiagnostics trace=null;ComputeStore tune=null;String tuneKey=null;ComputeTuning.Sample tuneSample=null;boolean pendingTrial=false;
         try{
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
             boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false),splitDemucs=demucs&&request.getBooleanExtra("splitDemucs",false);
             int requestedThreads=request.getIntExtra("threads",0),resource=request.getIntExtra("resource",0);
             ActivityManager.MemoryInfo initialMemory=RunDiagnostics.memory(this);
-            int initialThreads=CpuProfile.chooseResource(requestedThreads,Runtime.getRuntime().availableProcessors(),initialMemory.availMem,demucs,splitDemucs,initialMemory.lowMemory,resource);
+            int initialThreads=CpuProfile.chooseDevice(requestedThreads,Runtime.getRuntime().availableProcessors(),initialMemory.availMem,demucs,splitDemucs,initialMemory.lowMemory,resource,ComputeStore.thermal(this),ComputeStore.powerSave(this));
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
             trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(initialThreads,4):initialThreads,quality.name());
@@ -118,14 +118,30 @@ public final class SeparationService extends Service {
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
             if(demucs)checkDemucsMemory(splitDemucs);
             ActivityManager.MemoryInfo inferenceMemory=RunDiagnostics.memory(this);
-            final int threads=CpuProfile.chooseResource(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,splitDemucs,inferenceMemory.lowMemory,resource);
-            log.event("inference_threads="+threads+" low_memory="+inferenceMemory.lowMemory,true);
+            final int thermal=ComputeStore.thermal(this);final boolean powerSave=ComputeStore.powerSave(this);
+            final int threads=CpuProfile.chooseDevice(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,splitDemucs,inferenceMemory.lowMemory,resource,thermal,powerSave);
+            log.event("inference_threads="+threads+" low_memory="+inferenceMemory.lowMemory+" thermal="+thermal+" power_save="+powerSave,true);
             Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);report.update(v,s);}};
-            final boolean requestedXnnpack=request.getBooleanExtra("xnnpack",false);
-            boolean supported=false;
-            if(requestedXnnpack&&!demucs)try{supported=ai.onnxruntime.OrtEnvironment.getAvailableProviders().contains(ai.onnxruntime.OrtProvider.XNNPACK);}catch(LinkageError|RuntimeException ignored){}
-            final boolean useXnnpack=BackendPolicy.useXnnpack(requestedXnnpack,demucs,supported);
-            log.event("backend_requested="+(requestedXnnpack?"XNNPACK":"CPU")+" backend_attempt="+(useXnnpack?"XNNPACK+CPU":"CPU"),true);
+            final int backendMode=request.getIntExtra("backendMode",request.getBooleanExtra("xnnpack",false)?1:0);
+            final boolean supported=!demucs&&backendMode!=ComputeTuning.CPU&&ComputeStore.xnnpackAvailable();
+            final boolean safe=ComputeTuning.safe(inferenceMemory.availMem,inferenceMemory.lowMemory,thermal,powerSave,resource,samples);
+            boolean decision=false;
+            if(!demucs){
+                tune=new ComputeStore(this);
+                int cleaning=four?0:ResidualCleanup.effective(ResidualCleanup.Mode.at(request.getIntExtra("cleanup",0)),chosen.config.stem).ordinal();
+                tuneKey=ComputeTuning.key(four?"kuielab-b":chosen.id,q,cleaning,threads,samples);
+                tuneSample=tune.read(tuneKey);
+                // Interrupted native trial is not silently repeated by Auto.
+                if(tuneSample.pending){tuneSample=tuneSample.fail();tune.write(tuneKey,tuneSample,true);}
+                decision=ComputeTuning.choose(backendMode,false,supported,safe,tuneSample);
+                log.event("backend_history cpu_samples="+tuneSample.cpuCount+" xnnpack_samples="+tuneSample.xCount+" blocked="+tuneSample.blocked+" auto_safe="+safe,true);
+                if(decision){
+                    pendingTrial=tune.write(tuneKey,tuneSample.begin(),true);
+                    if(!pendingTrial&&backendMode==ComputeTuning.AUTO)decision=false;
+                }
+            }
+            final boolean useXnnpack=decision;
+            log.event("backend_requested="+(backendMode==2?"AUTO":backendMode==1?"XNNPACK":"CPU")+" backend_attempt="+(useXnnpack?"XNNPACK+CPU":"CPU")+" xnnpack_available="+(demucs||backendMode==0?"not_checked":Boolean.toString(supported)),true);
             final File inputPcm=pcm;
             long inferenceStart=SystemClock.elapsedRealtime();boolean usedXnnpack=false;
             String[] stems;
@@ -147,6 +163,18 @@ public final class SeparationService extends Service {
             log.event(String.format(java.util.Locale.ROOT,"backend_completed=%s inference_ms=%d audio_seconds=%.3f real_time_factor=%.3f",usedXnnpack?"XNNPACK+CPU (partition not measured)":"CPU",inferenceMs,samples/44100d,inferenceMs/1000d/(samples/44100d)),true);
             AudioDecode.check(stop);
             for(File f:out)if(!f.isFile()||f.length()!=44L+samples*4L)throw new IOException("Результат записан не полностью");
+            if(tune!=null){
+                // Fallback timing includes a failed attempt and must never train CPU.
+                ActivityManager.MemoryInfo endMemory=RunDiagnostics.memory(this);
+                int endThermal=ComputeStore.thermal(this);
+                boolean validTiming=safe&&!endMemory.lowMemory&&endThermal>=0&&endThermal<2&&!ComputeStore.powerSave(this);
+                if(useXnnpack&&!usedXnnpack)tuneSample=tuneSample.fail();
+                else if(validTiming)tuneSample=tuneSample.record(usedXnnpack,inferenceMs/(samples/44100d));
+                else if(useXnnpack&&backendMode==ComputeTuning.AUTO)tuneSample=tuneSample.fail();
+                else tuneSample=tuneSample.cancel();
+                log.event("backend_measurement="+(validTiming&&(!useXnnpack||usedXnnpack)?"recorded":"skipped")+" cpu_samples="+tuneSample.cpuCount+" xnnpack_samples="+tuneSample.xCount+" blocked="+tuneSample.blocked,true);
+                tune.write(tuneKey,tuneSample,pendingTrial);pendingTrial=false;
+            }
             boolean keepReference=request.getBooleanExtra("reference",true)&&(!request.hasExtra("batch_inputs")||request.getBooleanExtra("batch_history",false));
             if(keepReference){
                 if(dir.getUsableSpace()>=44L+samples*4+32L*1024*1024){
@@ -162,6 +190,7 @@ public final class SeparationService extends Service {
             if(trace!=null)trace.event(stop.get()?"cancelled":"failed "+e.getClass().getSimpleName(),true);
             throw e;
         }finally{
+            if(pendingTrial&&tune!=null)try{tune.write(tuneKey,stop.get()?tuneSample.cancel():tuneSample.fail(),true);}catch(RuntimeException ignored){}
             if(trace!=null)try{trace.close();}catch(RuntimeException ignored){}
             if(pcm!=null)pcm.delete();
         }

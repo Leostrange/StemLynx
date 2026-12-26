@@ -182,7 +182,7 @@ public final class MainActivity extends BaseUiActivity {
         return new Intent(this,SeparationService.class).setAction(SeparationService.START)
             .putExtra("job",id).putExtra("source",title).putExtra("four",four).putExtra("demucs",demucs).putExtra("splitDemucs",splitDemucs)
             .putExtra("model",selectedModel==null?"":selectedModel.id)
-            .putExtra("reference",prefs.getBoolean("keepReference",true)).putExtra("xnnpack",AppSettings.xnnpack(prefs)).putExtra("quality",AppSettings.quality(prefs)).putExtra("cleanup",AppSettings.cleanup(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs)).putExtra("resource",AppSettings.resource(prefs));
+            .putExtra("reference",prefs.getBoolean("keepReference",true)).putExtra("xnnpack",AppSettings.xnnpack(prefs)).putExtra("backendMode",AppSettings.backend(prefs)).putExtra("quality",AppSettings.quality(prefs)).putExtra("cleanup",AppSettings.cleanup(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs)).putExtra("resource",AppSettings.resource(prefs));
     }
     private void beginWithPermission(){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("askedNotifications",false)){

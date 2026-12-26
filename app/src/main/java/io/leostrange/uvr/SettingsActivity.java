@@ -32,8 +32,8 @@ public final class SettingsActivity extends BaseUiActivity {
         resource.setOnSelectionChanged(i->{prefs.edit().putInt("resourceProfile",i).apply();updateComputeInfo();refresh();});
         engine.addView(label("Экономный ограничивает вычисления одним потоком, не меняя модель и качество. Возможна более медленная обработка.",12,muted,false));
         spacer(engine,10);backendPanel=column();backendPanel.addView(label("Вычислительный профиль",14,muted,false));
-        backend=new DropdownField(this);backend.setItems(AppSettings.BACKENDS);backend.setSelection(AppSettings.xnnpack(prefs)?1:0);backendPanel.addView(backend);
-        backend.setOnSelectionChanged(i->prefs.edit().putInt("backend",i).apply());
+        backend=new DropdownField(this);backend.setItems(AppSettings.BACKENDS);backend.setSelection(AppSettings.backend(prefs));backendPanel.addView(backend);
+        backend.setOnSelectionChanged(i->{prefs.edit().putInt("backend",i).apply();updateComputeInfo();});
         backendInfo=label("",12,muted,false);backendPanel.addView(backendInfo);engine.addView(backendPanel);updateCompute();
         Switch reference=new Switch(this);reference.setText("Сохранять оригинал для сравнения A/B");reference.setTextColor(fg);reference.setChecked(prefs.getBoolean("keepReference",true));reference.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("keepReference",checked).apply());engine.addView(reference);
         engine.addView(label("Дополнительная стереодорожка WAV. При нехватке места сравнение будет недоступно.",12,muted,false));
@@ -59,15 +59,20 @@ public final class SettingsActivity extends BaseUiActivity {
         threads.setItems(demucs?CpuProfile.DEMUCS_THREADS:AppSettings.THREADS);
         threads.setSelection(CpuProfile.displayedThreadIndex(AppSettings.threadIndex(prefs),demucs));
         backend.setItems(demucs?new String[]{AppSettings.BACKENDS[0]}:AppSettings.BACKENDS);
-        backend.setSelection(demucs?0:AppSettings.xnnpack(prefs)?1:0);
-        backendInfo.setText(demucs?"HTDemucs и HTDemucs Lite используют CPU. XNNPACK пока доступен только для MDX-Net и Kuielab B.":"XNNPACK — экспериментальный CPU-профиль. При ошибке ONNX повторяем обработку на обычном CPU; ускорение не гарантируется.");
+        backend.setSelection(demucs?0:AppSettings.backend(prefs));
+        
         updateComputeInfo();
     }
     private void updateComputeInfo(){
         boolean demucs=AppSettings.mode(prefs)>=2;
         android.app.ActivityManager.MemoryInfo memory=RunDiagnostics.memory(this);
-        int effective=CpuProfile.chooseResource(AppSettings.requestedThreads(prefs),Runtime.getRuntime().availableProcessors(),memory.availMem,demucs,AppSettings.mode(prefs)==3,memory.lowMemory,AppSettings.resource(prefs));
-        threadInfo.setText("Оценка: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока в зависимости от ОЗУ и CPU."));
+        int thermal=ComputeStore.thermal(this);boolean powerSave=ComputeStore.powerSave(this);
+        int effective=CpuProfile.chooseDevice(AppSettings.requestedThreads(prefs),Runtime.getRuntime().availableProcessors(),memory.availMem,demucs,AppSettings.mode(prefs)==3,memory.lowMemory,AppSettings.resource(prefs),thermal,powerSave);
+        if(backendInfo!=null){
+            int b=AppSettings.backend(prefs);
+            backendInfo.setText(demucs?"HTDemucs и HTDemucs Lite используют CPU. XNNPACK доступен только для MDX-Net и Kuielab B.":b==2?"Авто: сначала CPU, затем безопасные пробные запуски XNNPACK при ≥3 ГиБ свободной ОЗУ. Учитывает скорость, температуру и сбои. Для сравнения нужны 2 успешных запуска каждого профиля от 20 секунд.":b==1?"XNNPACK — экспериментальный CPU-профиль. При ошибке ONNX повторяем на обычном CPU; ускорение не гарантируется.":"Стабильный CPU. Авто использует результаты успешных замеров.");
+        }
+        threadInfo.setText("Оценка: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока с учётом ОЗУ, нагрева и энергосбережения.")+(thermal>=2?" · Нагрев ограничивает авто.":""));
     }
     private void refreshModel(){
         try{
@@ -76,10 +81,11 @@ public final class SettingsActivity extends BaseUiActivity {
             String selected=m==3?(SplitDemucsModel.installed(this)?"HTDemucs Lite установлен":"HTDemucs Lite не установлен"):m==2?(DemucsModel.installed(this)?"HTDemucs установлен":"HTDemucs не установлен"):m==1?(AppSettings.kitReady(entries)?"Набор Kuielab B установлен":"Набор Kuielab B не установлен"):chosen==null?"Модель не выбрана":chosen.name.replaceFirst("\\.onnx$","");
             modelInfo.setText(selected+"\nУстановлено моделей: "+(entries.size()+(DemucsModel.installed(this)?1:0)+(SplitDemucsModel.installed(this)?1:0)));
             cleanupSupported=m==0&&chosen!=null&&ResidualCleanup.supports(chosen.config.stem);
-            cleanupPanel.setVisibility(m==0?View.VISIBLE:View.GONE);
-            cleanup.setSelection(AppSettings.cleanup(prefs));cleanup.setEnabled(cleanupSupported&&!jobs.state().busy()&&SeparationService.activeId==null);
-            cleanupInfo.setText(cleanupSupported?"Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная плавно меняет коррекцию и защищает пики по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.":"Доступна только для моделей вокал / инструментал.");
-        }catch(Exception e){modelInfo.setText("Модели недоступны");cleanupSupported=false;cleanup.setEnabled(false);cleanupPanel.setVisibility(View.GONE);}
+            cleanupPanel.setVisibility(View.VISIBLE);
+            cleanup.setItems(cleanupSupported?AppSettings.CLEANUP:new String[]{"Недоступна в текущем режиме"});
+            cleanup.setSelection(cleanupSupported?AppSettings.cleanup(prefs):0);cleanup.setEnabled(cleanupSupported&&!jobs.state().busy()&&SeparationService.activeId==null);
+            cleanupInfo.setText(cleanupSupported?"Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная плавно меняет коррекцию и защищает пики по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.":m!=0?"Для четырёх дорожек недоступна. Выберите режим «2 дорожки» и модель вокала или инструментала.":chosen==null?"Сначала установите и выберите модель вокала или инструментала.":"Доступна только для моделей вокал / инструментал.");
+        }catch(Exception e){modelInfo.setText("Модели недоступны");cleanupSupported=false;cleanup.setEnabled(false);cleanupPanel.setVisibility(View.VISIBLE);cleanup.setItems(new String[]{"Недоступна"});cleanupInfo.setText("Не удалось прочитать каталог моделей.");}
     }
     private void updateQuality(){
         boolean d=AppSettings.mode(prefs)>=2;quality.setItems(d?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));

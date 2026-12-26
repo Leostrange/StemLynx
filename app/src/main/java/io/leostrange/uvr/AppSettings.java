@@ -9,7 +9,7 @@ final class AppSettings {
     static final int[] KIT_ITEMS={6,7,8};
     static final String[] MODES={"2 дорожки · выбранная модель","4 дорожки · Kuielab B","4 дорожки · HTDemucs (эксперимент)","4 дорожки · HTDemucs Lite (эксперимент)"};
     static final String[] DEMUCS_QUALITY={"Быстро · 12,5% перекрытие","Баланс · 25% перекрытие","Максимум · 50% перекрытие"};
-    static final String[] BACKENDS={"CPU · стабильный","XNNPACK · эксперимент"};
+    static final String[] BACKENDS={"CPU · стабильный","XNNPACK · эксперимент","Авто · по замерам"};
     static final String[] THREADS={"1","2","4","6","8","Автоматически"};
     static final String[] CLEANUP={"Выключена","Мягкая · 35%","Усиленная · 70%","Адаптивная · защита инструментов"};
     static final String[] QUALITY={"Быстро · 25% перекрытие","Баланс · 50% перекрытие","Максимум · двойной анализ"};
@@ -19,7 +19,8 @@ final class AppSettings {
     static int quality(SharedPreferences p){return index(p,"quality",1,3);}
     static int resource(SharedPreferences p){return index(p,"resourceProfile",0,CpuProfile.RESOURCES.length);}
     static int cleanup(SharedPreferences p){return index(p,"cleanup",0,CLEANUP.length);}
-    static boolean xnnpack(SharedPreferences p){return index(p,"backend",0,BACKENDS.length)==1;}
+    static int backend(SharedPreferences p){return index(p,"backend",0,BACKENDS.length);}
+    static boolean xnnpack(SharedPreferences p){return backend(p)==ComputeTuning.XNNPACK;}
     static int threadIndex(SharedPreferences p){return index(p,"threadIndex",5,THREADS.length);}
     static int requestedThreads(SharedPreferences p){int i=threadIndex(p);return i==5?0:Integer.parseInt(THREADS[i]);}
     static ModelStore.Entry selected(List<ModelStore.Entry> entries,String id){
