@@ -12,7 +12,7 @@ public final class MixerActivity extends BaseUiActivity {
     private final MixerState state=MixerState.INSTANCE;
     private static final int EXPORT_FOLDER=61;
     private JobStore.Result result;private SeekBar seek;private TextView time,problem,exportMessage;private Button play,exportButton,exportCancel;private TextView mixMode,originalMode,comparisonInfo;private WaveformView referenceWave;
-    private ProgressBar exportProgress;private float[] pendingGains;private String pendingId;private int pendingFormat;private DropdownField format,fadeInField,fadeOutField;private float[] pendingPan,pendingEq;private long pendingFadeIn,pendingFadeOut;private TextView loopLabel,loopToggle;
+    private ProgressBar exportProgress;private float[] pendingGains;private String pendingId;private int pendingFormat;private DropdownField format,fadeInField,fadeOutField;private float[] pendingPan,pendingEq;private long pendingFadeIn,pendingFadeOut;private TextView loopLabel,loopToggle,meterText;private ProgressBar meterBar;private DropdownField rangeScope;private CheckBox normalizeBox;private long pendingRangeStart,pendingRangeEnd;private boolean pendingNormalize;
     private final List<WaveformView> waves=new ArrayList<>();private final List<SeekBar> levels=new ArrayList<>(),effectSliders=new ArrayList<>();private final List<TextView> effectValues=new ArrayList<>();
     private static final long[] FADE_FRAMES={0,22050,44100,88200,220500};private static final String[] FADE_LABELS={"Выключено","0,5 с","1 с","2 с","5 с"};
     private final List<TextView> values=new ArrayList<>(),mutes=new ArrayList<>(),solos=new ArrayList<>();
@@ -24,7 +24,7 @@ public final class MixerActivity extends BaseUiActivity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);result=new JobStore(this).result();LinearLayout root=root();header(root,"Микшер","‹ Главная",()->{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));finish();});
         if(result==null){root.addView(label("Нет готовых дорожек",17,muted,false));return;}
-        if(b!=null){pendingId=b.getString("pendingExportId");pendingGains=b.getFloatArray("pendingExportGains");pendingFormat=b.getInt("pendingExportFormat");pendingPan=b.getFloatArray("pendingPan");pendingEq=b.getFloatArray("pendingEq");pendingFadeIn=b.getLong("pendingFadeIn");pendingFadeOut=b.getLong("pendingFadeOut");}
+        if(b!=null){pendingId=b.getString("pendingExportId");pendingGains=b.getFloatArray("pendingExportGains");pendingFormat=b.getInt("pendingExportFormat");pendingPan=b.getFloatArray("pendingPan");pendingEq=b.getFloatArray("pendingEq");pendingFadeIn=b.getLong("pendingFadeIn");pendingFadeOut=b.getLong("pendingFadeOut");pendingRangeStart=b.getLong("pendingRangeStart");pendingRangeEnd=b.getLong("pendingRangeEnd");pendingNormalize=b.getBoolean("pendingNormalize");}
         state.select(result);LinearLayout transport=card(root);TextView title=label(result.source,18,fg,true);title.setMaxLines(2);transport.addView(title);
         LinearLayout compare=row();mixMode=UiMenus.action(this,"Микс",false,false);originalMode=UiMenus.action(this,"Оригинал",false,false);
         compare.addView(mixMode,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams cmp=new LinearLayout.LayoutParams(0,dp(44),1);cmp.leftMargin=dp(8);compare.addView(originalMode,cmp);transport.addView(compare);
@@ -44,6 +44,8 @@ public final class MixerActivity extends BaseUiActivity {
         LinearLayout controls=row();TextView back=UiMenus.action(this,"−10 с",false,false),forward=UiMenus.action(this,"+10 с",false,false);play=button("▶  Играть",true);
         controls.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));LinearLayout.LayoutParams center=new LinearLayout.LayoutParams(0,dp(48),2);center.leftMargin=dp(8);center.rightMargin=dp(8);controls.addView(play,center);controls.addView(forward,new LinearLayout.LayoutParams(0,dp(48),1));transport.addView(controls);
         play.setOnClickListener(v->toggle());back.setOnClickListener(v->jump(-10));forward.setOnClickListener(v->jump(10));
+        spacer(transport,8);LinearLayout meterRow=row();meterText=label("Пик: —",13,muted,false);meterRow.addView(meterText,new LinearLayout.LayoutParams(0,-2,1));TextView resetMeter=UiMenus.action(this,"Сброс",false,false);meterRow.addView(resetMeter);transport.addView(meterRow);resetMeter.setOnClickListener(v->{state.clearMeter();refresh();});
+        meterBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meterBar.setMax(60);meterBar.setContentDescription("Пиковый уровень до ограничения");transport.addView(meterBar,new LinearLayout.LayoutParams(-1,dp(10)));
         spacer(transport,8);LinearLayout loopRow=row();TextView a=UiMenus.action(this,"Начало",false,false),z=UiMenus.action(this,"Конец",false,false);loopToggle=UiMenus.action(this,"Повтор",false,false);
         for(TextView v:new TextView[]{a,z,loopToggle}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1);lp.leftMargin=dp(3);lp.rightMargin=dp(3);loopRow.addView(v,lp);}transport.addView(loopRow);
         loopLabel=label("",12,muted,false);transport.addView(loopLabel);
@@ -55,9 +57,13 @@ public final class MixerActivity extends BaseUiActivity {
         fadeInField.setOnSelectionChanged(i->{state.fades(FADE_FRAMES[i],FADE_FRAMES[fadeOutField.getSelectedItemPosition()]);saveSoon();});fadeOutField.setOnSelectionChanged(i->{state.fades(FADE_FRAMES[fadeInField.getSelectedItemPosition()],FADE_FRAMES[i]);saveSoon();});
         problem=label("",13,0xffffa7a7,false);problem.setVisibility(View.GONE);transport.addView(problem);
         format=new DropdownField(this);format.setItems(ExportFormat.labels());format.setSelection(AppSettings.index(AppSettings.prefs(this),"exportFormat",0,ExportFormat.values().length));transport.addView(format);format.setOnSelectionChanged(i->AppSettings.prefs(this).edit().putInt("exportFormat",i).apply());
+        TextView exportOptions=UiMenus.action(this,"Параметры экспорта  ›",false,false);transport.addView(exportOptions);LinearLayout exportPanel=column();exportPanel.setVisibility(View.GONE);transport.addView(exportPanel);exportOptions.setOnClickListener(v->exportPanel.setVisibility(exportPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        rangeScope=new DropdownField(this);rangeScope.setItems(new String[]{"Весь микс","Отмеченный фрагмент"});exportPanel.addView(rangeScope);rangeScope.setOnSelectionChanged(i->refresh());
+        normalizeBox=new CheckBox(this);normalizeBox.setText("Пиковая нормализация −1 dBFS");normalizeBox.setTextColor(fg);normalizeBox.setButtonTintList(ColorStateList.valueOf(accent));exportPanel.addView(normalizeBox);
+        exportPanel.addView(label("До +12 дБ усиления. Дополнительный проход анализа. Затухание сохраняет исходную шкалу времени.",12,muted,false));
         exportButton=button("Экспортировать микс",false);transport.addView(exportButton);
         exportButton.setOnClickListener(v->chooseMixExport());
-        transport.addView(label("Весь микс с текущими эффектами, громкостью, Mute и Solo. Повтор фрагмента влияет только на прослушивание.",12,muted,false));
+        transport.addView(label("Экспорт с текущими эффектами, Mute и Solo. Повтор не влияет на экспорт.",12,muted,false));
         exportMessage=label("",13,muted,false);transport.addView(exportMessage);exportMessage.setVisibility(View.GONE);
         exportProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);exportProgress.setMax(100);transport.addView(exportProgress,new LinearLayout.LayoutParams(-1,dp(12)));exportProgress.setVisibility(View.GONE);
         exportCancel=button("Отменить экспорт",false);transport.addView(exportCancel);exportCancel.setVisibility(View.GONE);
@@ -82,6 +88,9 @@ public final class MixerActivity extends BaseUiActivity {
     private void chooseMixExport(){
         if(result==null||new JobStore(this).state().busy()||MixExportState.INSTANCE.snapshot().busy)return;
         MixerState.Snapshot s=state.snapshot();if(!result.id.equals(s.id))return;
+        boolean fragment=rangeScope.getSelectedItemPosition()==1;
+        if(fragment&&(s.loopStart<0||s.loopEnd>s.frames||s.loopEnd<=s.loopStart||(s.loopStart==0&&s.loopEnd==s.frames))){Toast.makeText(this,"Отметьте начало и конец фрагмента",Toast.LENGTH_SHORT).show();return;}
+        pendingRangeStart=fragment?s.loopStart:0;pendingRangeEnd=fragment?s.loopEnd:s.frames;pendingNormalize=normalizeBox.isChecked();
         pendingId=s.id;pendingGains=PcmMixer.gains(s.volumes,s.mute,s.solo);pendingPan=s.pan;pendingEq=s.eq;pendingFadeIn=s.fadeIn;pendingFadeOut=s.fadeOut;pendingFormat=format.getSelectedItemPosition();
         Intent pick=AudioExportRequest.folder();
         try{startActivityForResult(pick,EXPORT_FOLDER);}catch(Exception e){pendingId=null;pendingGains=null;Toast.makeText(this,"Выбор папки недоступен",Toast.LENGTH_LONG).show();}
@@ -91,11 +100,11 @@ public final class MixerActivity extends BaseUiActivity {
         if(request!=EXPORT_FOLDER)return;
         String id=pendingId;float[] gains=pendingGains;pendingId=null;pendingGains=null;
         if(code!=RESULT_OK||data==null||data.getData()==null||id==null||gains==null)return;
-        String error;try{error=AudioExportRequest.startMix(this,id,data,new MixDsp.Spec(gains,pendingPan==null?new float[gains.length]:pendingPan,pendingEq==null?new float[gains.length*3]:pendingEq,pendingFadeIn,pendingFadeOut),ExportFormat.at(pendingFormat));}catch(IllegalArgumentException ex){error="Некорректные эффекты";}
+        String error;try{error=AudioExportRequest.startMix(this,id,data,new MixDsp.Spec(gains,pendingPan==null?new float[gains.length]:pendingPan,pendingEq==null?new float[gains.length*3]:pendingEq,pendingFadeIn,pendingFadeOut),ExportFormat.at(pendingFormat),new MixRange(pendingRangeStart,pendingRangeEnd>0?pendingRangeEnd:result.frames,result.frames,pendingNormalize));}catch(IllegalArgumentException ex){error="Некорректные эффекты";}
         if(error!=null)Toast.makeText(this,error,Toast.LENGTH_LONG).show();
         refresh();
     }
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("pendingExportId",pendingId);out.putFloatArray("pendingExportGains",pendingGains);out.putInt("pendingExportFormat",pendingFormat);out.putFloatArray("pendingPan",pendingPan);out.putFloatArray("pendingEq",pendingEq);out.putLong("pendingFadeIn",pendingFadeIn);out.putLong("pendingFadeOut",pendingFadeOut);}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("pendingExportId",pendingId);out.putFloatArray("pendingExportGains",pendingGains);out.putInt("pendingExportFormat",pendingFormat);out.putFloatArray("pendingPan",pendingPan);out.putFloatArray("pendingEq",pendingEq);out.putLong("pendingFadeIn",pendingFadeIn);out.putLong("pendingFadeOut",pendingFadeOut);out.putLong("pendingRangeStart",pendingRangeStart);out.putLong("pendingRangeEnd",pendingRangeEnd);out.putBoolean("pendingNormalize",pendingNormalize);}
     private void markLoop(boolean start){if(!state.markLoop(start))Toast.makeText(this,"Выберите границы фрагмента не короче 0,25 с",Toast.LENGTH_SHORT).show();saveSoon();refresh();}
     private int fadeIndex(long frames){for(int i=0;i<FADE_FRAMES.length;i++)if(FADE_FRAMES[i]==frames)return i;return 0;}
     private String effectText(int band,int v){return band<0?(v==0?"Центр":(v<0?"L ":"R ")+Math.abs(v)+"%"):(v>0?"+":"")+v+" дБ";}
@@ -117,7 +126,7 @@ public final class MixerActivity extends BaseUiActivity {
         if(result==null||play==null)return;MixerState.Snapshot s=state.snapshot();if(!result.id.equals(s.id)){finish();return;}
         JobStore jobs=new JobStore(this);JobStore.Result latest=jobs.result();if(latest==null||!result.id.equals(latest.id)){finish();return;}
         MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();boolean own=result.id.equals(e.job),exporting=own&&e.busy;
-        enabled(exportButton,!jobs.state().busy()&&!e.busy);exportButton.setText(exporting?"Экспорт…":"Экспортировать микс");format.setEnabled(!jobs.state().busy()&&!e.busy);
+        enabled(exportButton,!jobs.state().busy()&&!e.busy);exportButton.setText(exporting?"Экспорт…":rangeScope.getSelectedItemPosition()==1?"Экспортировать фрагмент":"Экспортировать микс");format.setEnabled(!jobs.state().busy()&&!e.busy);rangeScope.setEnabled(!jobs.state().busy()&&!e.busy);normalizeBox.setEnabled(!jobs.state().busy()&&!e.busy);
         exportMessage.setVisibility(own&&!e.message.isEmpty()?View.VISIBLE:View.GONE);exportMessage.setText(exporting?e.message+" "+e.progress+"%":e.message);
         exportProgress.setVisibility(exporting?View.VISIBLE:View.GONE);exportProgress.setProgress(e.progress);
         exportCancel.setVisibility(exporting?View.VISIBLE:View.GONE);enabled(exportCancel,exporting&&!e.cancelling);
@@ -125,6 +134,7 @@ public final class MixerActivity extends BaseUiActivity {
         if(!dragging){seek.setProgress((int)Math.min(Integer.MAX_VALUE,s.ms()));time.setText(format(s.ms())+" / "+format(seek.getMax()));}
         highlight(mixMode,!s.original);highlight(originalMode,s.original);enabled(originalMode,s.referenceAvailable);
         comparisonInfo.setText(s.referenceAvailable?(s.original?"Оригинал · громкости дорожек не применяются":"Микс · текущие настройки дорожек"):"Оригинал недоступен. Разделите файл заново с включённым сохранением оригинала.");
+        double db=PeakMeter.db(s.peak);meterBar.setProgress((int)Math.round(Math.max(0,Math.min(60,db+60))));int meterColor=s.clipped>0?0xffff8181:accent;meterBar.setProgressTintList(ColorStateList.valueOf(meterColor));meterText.setTextColor(s.clipped>0?meterColor:muted);meterText.setText("Пик: "+(s.peak<=0?"−∞":String.format(Locale.ROOT,"%.1f",db))+" dBFS"+(s.clipped>0?" · перегруз":""));
         highlight(loopToggle,s.loop);loopLabel.setText("Фрагмент: "+format(s.loopStart*1000/44100)+" — "+format(s.loopEnd*1000/44100)+(s.loop?" · повтор включён":""));
         int fi=fadeIndex(s.fadeIn),fo=fadeIndex(s.fadeOut);if(fadeInField.getSelectedItemPosition()!=fi)fadeInField.setSelection(fi);if(fadeOutField.getSelectedItemPosition()!=fo)fadeOutField.setSelection(fo);
         for(int i=0;i<s.pan.length;i++){for(int k=0;k<4;k++){int v=k==0?Math.round(s.pan[i]*100):Math.round(s.eq[i*3+k-1]),mid=k==0?100:12,idx=i*4+k;SeekBar bar=effectSliders.get(idx);if(bar.getProgress()!=v+mid)bar.setProgress(v+mid);effectValues.get(idx).setText(effectText(k-1,v));}}
@@ -134,5 +144,5 @@ public final class MixerActivity extends BaseUiActivity {
     }
     @Override protected void onStart(){super.onStart();handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onStop(){handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);savePreset.run();super.onStop();}
-    @Override protected void onDestroy(){handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);if(format!=null)format.dismiss();if(fadeInField!=null)fadeInField.dismiss();if(fadeOutField!=null)fadeOutField.dismiss();waveWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);if(format!=null)format.dismiss();if(rangeScope!=null)rangeScope.dismiss();if(fadeInField!=null)fadeInField.dismiss();if(fadeOutField!=null)fadeOutField.dismiss();waveWorker.shutdownNow();super.onDestroy();}
 }

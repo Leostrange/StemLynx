@@ -1,6 +1,6 @@
 package io.leostrange.uvr;
 
-import java.util.Arrays;
+
 
 /** Shared real-time/offline DSP. Neutral controls use the existing exact PCM mixer. */
 final class MixDsp {
@@ -15,6 +15,7 @@ final class MixDsp {
             for(float x:eq)if(!Float.isFinite(x)||x< -12||x>12)throw new IllegalArgumentException("Invalid EQ");
         }
         static Spec neutral(float[] gains){return new Spec(gains,new float[gains.length],new float[gains.length*3],0,0);}
+        boolean hasEq(){for(float x:eq)if(x!=0)return true;return false;}
         boolean neutral(){if(fadeIn!=0||fadeOut!=0)return false;for(float x:pan)if(x!=0)return false;for(float x:eq)if(x!=0)return false;return true;}
     }
     static double fade(long frame,long frames,long in,long out){
@@ -24,7 +25,7 @@ final class MixDsp {
         return Math.max(0,Math.min(1,v));
     }
     static final class Processor {
-        private Spec spec;private final Biquad[][] filters;private final int count;
+        private Spec spec;private final Biquad[][] filters;private final int count;private double peak;
         Processor(Spec initial){count=initial.gains.length;filters=new Biquad[count*2][3];update(initial);}
         void update(Spec next){
             if(next.gains.length!=count)throw new IllegalArgumentException("Track count changed");
@@ -35,8 +36,19 @@ final class MixDsp {
         }
         void reset(){for(Biquad[] channel:filters)for(Biquad b:channel)if(b!=null)b.reset();}
         int mix(byte[][] sources,short[] out,int samples,long start,long total){
-            if(spec.neutral())return PcmMixer.mix(sources,spec.gains,out,samples);
-            int clipped=0;
+            return mix(sources,out,samples,start,total,1);
+        }
+        double peak(){return peak;}
+        int mix(byte[][] sources,short[] out,int samples,long start,long total,double scale){
+            peak=0;int clipped=0;
+            if(spec.neutral()){
+                for(int j=0;j<samples;j++){
+                    int k=j*2;float sum=0;
+                    for(int i=0;i<count;i++){byte[] b=sources[i];short x=(short)((b[k]&255)|(b[k+1]<<8));sum+=x*spec.gains[i];}
+                    double value=sum*scale;peak=Math.max(peak,Math.abs(value));long v=scale==1?Math.round(sum):Math.round(value);
+                    if(v>32767||v< -32768)clipped++;out[j]=(short)Math.max(-32768,Math.min(32767,v));
+                }return clipped;
+            }
             for(int j=0;j<samples;j++){
                 int c=j&1,k=j*2;double sum=0;
                 for(int i=0;i<count;i++){
@@ -45,7 +57,7 @@ final class MixDsp {
                     float pan=spec.pan[i];double balance=c==0?(pan>0?1-pan:1):(pan<0?1+pan:1);
                     sum+=x*spec.gains[i]*balance;
                 }
-                sum*=fade(start+j/2,total,spec.fadeIn,spec.fadeOut);long v=Math.round(sum);
+                sum*=fade(start+j/2,total,spec.fadeIn,spec.fadeOut)*scale;peak=Math.max(peak,Math.abs(sum));long v=Math.round(sum);
                 if(v>32767||v< -32768)clipped++;out[j]=(short)Math.max(-32768,Math.min(32767,v));
             }
             return clipped;

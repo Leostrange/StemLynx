@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 21)
+
+- 97 JVM tests passed (7 new): exact neutral/effected crop, pre-clamp normalization, selected-range peak, boost cap/silence, invalid range, analysis cancellation, meter decay/latch.
+- All mix formats share frame-exact PCM range and optional two-pass sample-peak normalization. Original fade timeline and EQ history maintained; no changes to separate stems or original A/B.
+- Meter reports prepared PCM block peaks before saturation (not physical output/true peak). Normalization targets −1 dBFS with max +12 dB gain, not loudness normalization.
+- No physical Android testing; no device-specific timing, RAM or UI measurements. Build 21 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 20)
 
 - 90 JVM tests passed (10 new): neutral PCM exact match, stereo balance, fade edges, mid EQ boost/cut, filter state across blocks, processed WAV parity, new/legacy preset, loop state and clipping without wrap.

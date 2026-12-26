@@ -79,7 +79,7 @@ public final class MixerService extends Service {
     private void stream(JobStore.Result r){
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
         RandomAccessFile[] in=new RandomAccessFile[r.files.length];RandomAccessFile original=null;AudioTrack track=null;long epoch=-1,base=0,next=0;int pending=0,offset=0;
-        byte[][] data=new byte[in.length][4096];byte[][] referenceData={new byte[4096]};float[] unity={1};short[] mixed=new short[2048];MixDsp.Processor dsp=new MixDsp.Processor(state.snapshot().spec());
+        byte[][] data=new byte[in.length][4096];byte[][] referenceData={new byte[4096]};float[] unity={1};short[] mixed=new short[2048];MixDsp.Processor dsp=new MixDsp.Processor(state.snapshot().spec()),referenceDsp=new MixDsp.Processor(MixDsp.Spec.neutral(unity));
         try{
             for(int k=0;k<in.length;k++)in[k]=new RandomAccessFile(r.files[k],"r");
             File ref=ReferenceWave.available(r.files[0].getParentFile(),r.frames);
@@ -103,10 +103,10 @@ public final class MixerService extends Service {
                 if(pending==0&&next<end){
                     int frames=(int)Math.min(1024,end-next);
                     if(s.original&&original!=null){
-                        original.readFully(referenceData[0],0,frames*4);PcmMixer.mix(referenceData,unity,mixed,frames*2);
+                        original.readFully(referenceData[0],0,frames*4);int clipped=referenceDsp.mix(referenceData,mixed,frames*2,next,r.frames);state.meter(r.id,epoch,referenceDsp.peak(),clipped);
                     }else{
                         for(int k=0;k<in.length;k++)in[k].readFully(data[k],0,frames*4);
-                        dsp.update(s.spec());dsp.mix(data,mixed,frames*2,next,r.frames);
+                        dsp.update(s.spec());int clipped=dsp.mix(data,mixed,frames*2,next,r.frames);state.meter(r.id,epoch,dsp.peak(),clipped);
                     }
                     pending=frames*2;offset=0;next+=frames;
                 }

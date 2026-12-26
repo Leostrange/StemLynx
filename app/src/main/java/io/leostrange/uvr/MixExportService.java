@@ -34,12 +34,13 @@ public final class MixExportService extends Service {
             MixDsp.Spec spec=null;
             if(selected==null){float[] pan=intent.getFloatArrayExtra("pan"),eq=intent.getFloatArrayExtra("eq");spec=pan==null&&eq==null?MixDsp.Spec.neutral(gains):new MixDsp.Spec(gains,pan,eq,intent.getLongExtra("fadeIn",0),intent.getLongExtra("fadeOut",0));}
             final MixDsp.Spec frozen=spec;
+            final MixRange range=selected==null?new MixRange(intent.getLongExtra("rangeStart",0),intent.getLongExtra("rangeEnd",r.frames),r.frames,intent.getBooleanExtra("normalize",false)):MixRange.full(r.frames);
             wakeLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"StemLynx:MixExport");wakeLock.setReferenceCounted(false);wakeLock.acquire(60L*60*1000);
-            worker=new Thread(()->render(token,tree,release,r,frozen,selected,format,stop),"stem-mix-export");worker.start();
+            worker=new Thread(()->render(token,tree,release,r,frozen,selected,format,range,stop),"stem-mix-export");worker.start();
         }catch(Exception e){release(tree,release);finish(token,false,"Экспорт: "+message(e));}
         return START_NOT_STICKY;
     }
-    private void render(String token,Uri tree,int release,JobStore.Result r,MixDsp.Spec spec,boolean[] selected,ExportFormat format,AtomicBoolean stop){
+    private void render(String token,Uri tree,int release,JobStore.Result r,MixDsp.Spec spec,boolean[] selected,ExportFormat format,MixRange range,AtomicBoolean stop){
         Uri dest=null;boolean success=false;String text;int completed=0;long clipped=0;
         try{
             MixRenderer.check(stop);
@@ -51,17 +52,18 @@ public final class MixExportService extends Service {
             final int count=total;
             for(int i=0;i<(selected==null?1:r.files.length);i++){
                 if(selected!=null&&!selected[i])continue;
-                MixRenderer.check(stop);String suffix=selected==null?"mix":r.stems[i].replaceAll("[^A-Za-z0-9_-]","_");
+                MixRenderer.check(stop);String suffix=selected==null?(range.fragment()?"mix_fragment":"mix"):r.stems[i].replaceAll("[^A-Za-z0-9_-]","_");
                 dest=DocumentsContract.createDocument(getContentResolver(),parent,format.mime,base+"_"+suffix+"."+format.extension);
                 if(dest==null)throw new IOException("Не удалось создать файл "+format.extension);
                 final int index=completed;
                 try(OutputStream out=getContentResolver().openOutputStream(dest,"w")){
                     if(out==null)throw new IOException("Файл не открыт");
-                    clipped+=ExportCodec.encode(selected==null?r.files:new File[]{r.files[i]},r.frames,selected==null?spec:MixDsp.Spec.neutral(new float[]{1}),out,format,stop,p->{state.update(token,(index*100+p)/count);notifyProgress();});
+                    clipped+=ExportCodec.encode(selected==null?r.files:new File[]{r.files[i]},range,selected==null?spec:MixDsp.Spec.neutral(new float[]{1}),out,format,stop,p->{state.update(token,(index*100+p)/count,range.normalize&&p<50?"Анализ пиков…":null);notifyProgress();});
                 }
                 MixRenderer.check(stop);completed++;dest=null;
             }
-            success=true;text=(selected==null?"Микс экспортирован":"Экспортировано дорожек: "+completed)+" · "+format.label;
+            success=true;text=(selected==null?(range.fragment()?"Фрагмент экспортирован":"Микс экспортирован"):"Экспортировано дорожек: "+completed)+" · "+format.label;
+            if(range.normalize)text+=" · пиковая нормализация";
             if(clipped>0)text+=". Ограничено "+clipped+" отсчётов; уменьшите громкость.";
         }catch(Exception|LinkageError e){
             text=stop.get()?"Экспорт отменён":"Ошибка экспорта: "+message(e);
