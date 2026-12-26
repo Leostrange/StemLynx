@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 27)
+
+- Real Kuielab B desktop ORT 1.20 comparison: all three model SHA-256 verified, synthetic 22050-frame PCM, HIGH, 2 threads. All four WAVs byte-identical to Build 26 (88,244 bytes each). Reproducible harness: scripts/MdxWorkspaceCompare.java.
+
+- 144 JVM tests passed (7 new): exact direct views, independent input/output, no phase buffer when disabled, max kit capacity, bit-exact compact overlap against legacy shift/accumulate across all qualities, bounded PCM read/padding, cancellation, radix-2 allocation.
+- MDX overlap weights/sample operations preserve float order. Reader uses 64 KiB, irrespective of window length. Sequential Kuielab B models share max-shape spectral workspace (exact logical views) and optional phase array. HIGH kit spectral allocation volume 62,914,560 → 25,165,824 bytes (60% fewer bytes allocated across stages; not total RSS or peak memory). No changes to models/compensation/quality.
+- APK signed with previous certificate, v2/v3 and 16 KiB alignment verified. No physical Android performance tests. Build 27 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 26)
 
 - 137 JVM tests passed (8 new): arena slot reuse/live isolation, stable assignment, limit/size/alias checks, aligned correction, opposite-phase/energy bound, instrumental mode/nonfinite, resource policy, v2 request and legacy migration.

@@ -37,13 +37,16 @@ final class Separator {
         runToSink(model,cfg,pcm,length,threads,quality,requested,false,stop,progress,sink);
     }
     static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,ResidualCleanup.Mode requested,boolean xnnpack,AtomicBoolean stop,Progress progress,Sink sink)throws Exception{
+        runToSink(model,cfg,pcm,length,threads,quality,requested,xnnpack,stop,progress,sink,new MdxWorkspace(MdxWorkspace.values(cfg),quality.denoise));
+    }
+    static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,ResidualCleanup.Mode requested,boolean xnnpack,AtomicBoolean stop,Progress progress,Sink sink,MdxWorkspace workspace)throws Exception{
         if(length<=0||pcm.length()!=length*8L)throw new IOException("Некорректная длина PCM");
         ResidualCleanup.Mode cleanup=ResidualCleanup.effective(requested,cfg.stem);
         boolean vocals="Vocals".equalsIgnoreCase(cfg.stem);
         Spectral dsp=new Spectral(cfg.fft,cfg.freq,cfg.frames);
         int chunk=dsp.chunk,step=quality.step(chunk);
         MdxWindows windows=new MdxWindows(chunk,step,length);
-        int values=4*cfg.freq*cfg.frames;
+        int values=MdxWorkspace.values(cfg);
         long[] shape={1,4,cfg.freq,cfg.frames};
         OrtEnvironment env=OrtEnvironment.getEnvironment();
         try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()){
@@ -62,13 +65,13 @@ final class Separator {
                 String inputName=session.getInputNames().iterator().next(),outputName=session.getOutputNames().iterator().next();
                 checkShape(session.getInputInfo().get(inputName).getInfo(),shape);
                 checkShape(session.getOutputInfo().get(outputName).getInfo(),shape);
-                float[][] sum=new float[2][chunk],mix=new float[2][chunk],stem=new float[2][chunk];
+                float[][] mix=new float[2][chunk],stem=new float[2][chunk];
                 float[][] correction=cleanup==ResidualCleanup.Mode.OFF?null:new float[2][chunk];
-                float[] weights=new float[chunk],window=new float[chunk];
-                for(int i=0;i<chunk;i++)window[i]=MdxWindows.weight(i,chunk);
-                byte[] bytes=new byte[chunk*8];
-                FloatBuffer spectrum=direct(values),prediction=direct(values);
-                float[] first=quality.denoise?new float[values]:null;
+                MdxOverlap overlap=new MdxOverlap(chunk,step);
+                MdxPcmReader reader=new MdxPcmReader();
+                FloatBuffer spectrum=workspace.input(values),prediction=workspace.output(values);
+                float[] first=quality.denoise?workspace.first(values):null;
+                if(quality.denoise&&first==null)throw new IOException("Несовместимый буфер фазового анализа");
                 long written=0,started=System.nanoTime();
                 try(OnnxTensor input=OnnxTensor.createTensor(env,spectrum,shape);
                     OnnxTensor output=OnnxTensor.createTensor(env,prediction,shape);
@@ -79,14 +82,8 @@ final class Separator {
                     for(long index=0;index<windows.count;index++){
                         AudioDecode.check(stop);
                         long start=windows.start(index);
-                        Arrays.fill(mix[0],0);Arrays.fill(mix[1],0);
                         long from=Math.max(start,0),to=Math.min(start+chunk,length);
-                        if(to>from){
-                            int count=(int)(to-from),offset=(int)(from-start);
-                            source.seek(from*8);source.readFully(bytes,0,count*8);
-                            ByteBuffer data=ByteBuffer.wrap(bytes,0,count*8).order(ByteOrder.LITTLE_ENDIAN);
-                            for(int i=0;i<count;i++){mix[0][i+offset]=data.getFloat();mix[1][i+offset]=data.getFloat();}
-                        }
+                        reader.read(source,from,(int)(to-from),(int)(from-start),mix,stop);
                         dsp.forward(mix,true,spectrum);
                         AudioDecode.check(stop);
                         progress.update(10+(int)(89*index/windows.count),"MDX-Net · фрагмент "+(index+1)+" / "+windows.count);
@@ -104,18 +101,14 @@ final class Separator {
                             if(cleanup==ResidualCleanup.Mode.ADAPTIVE)ResidualCleanup.applyAdaptive(mix,stem,correction,(int)(from-start),(int)(to-start),cfg.compensation,vocals);
                             else ResidualCleanup.apply(stem,correction,cleanup.strength,vocals);
                         }
-                        for(int i=0;i<chunk;i++){
-                            float w=window[i];weights[i]+=w;
-                            for(int c=0;c<2;c++)sum[c][i]+=stem[c][i]*w;
-                        }
                         for(int i=windows.from(index);i<windows.until(index);i++){
                             if((i&4095)==0)AudioDecode.check(stop);
-                            float l=sum[0][i]/Math.max(1e-8f,weights[i])*cfg.compensation;
-                            float r=sum[1][i]/Math.max(1e-8f,weights[i])*cfg.compensation;
+                            float l=overlap.sample(stem,0,i)*cfg.compensation;
+                            float r=overlap.sample(stem,1,i)*cfg.compensation;
                             if(!Float.isFinite(l)||!Float.isFinite(r))throw new IOException("Модель вернула NaN/Inf");
                             sink.add(l,r,mix[0][i],mix[1][i]);written++;
                         }
-                        shift(sum[0],step);shift(sum[1],step);shift(weights,step);
+                        if(index+1<windows.count)overlap.advance(stem);
                         long done=index+1;
                         long seconds=Math.round((System.nanoTime()-started)/1e9/done*(windows.count-done));
                         progress.update(Math.min(99,10+(int)(89*done/windows.count)),"Разделение · "+done+" / "+windows.count+(seconds>0?" · ~"+(seconds/60)+":"+String.format(Locale.ROOT,"%02d",seconds%60):""));
@@ -130,9 +123,9 @@ final class Separator {
         try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
         if(first!=null){
             AudioDecode.check(stop);
-            for(int i=0;i<first.length;i++){first[i]=prediction.get(i);spectrum.put(i,-spectrum.get(i));}
+            for(int i=0;i<prediction.capacity();i++){first[i]=prediction.get(i);spectrum.put(i,-spectrum.get(i));}
             try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
-            for(int i=0;i<first.length;i++)prediction.put(i,(first[i]-prediction.get(i))*.5f);
+            for(int i=0;i<prediction.capacity();i++)prediction.put(i,(first[i]-prediction.get(i))*.5f);
         }
     }
     static FloatBuffer direct(int values){return ByteBuffer.allocateDirect(values*4).order(ByteOrder.nativeOrder()).asFloatBuffer();}

@@ -13,6 +13,7 @@ final class MultiSeparator {
                     int threads,Separator.Quality quality,boolean xnnpack,AtomicBoolean stop,Separator.Progress progress)throws Exception{
         if(models.length!=3||configs.length!=3||outputs.length!=4)throw new IllegalArgumentException();
         File[] raw=new File[3];
+        MdxWorkspace workspace=new MdxWorkspace(MdxWorkspace.maxValues(configs),quality.denoise);
         try{
             for(int i=0;i<3;i++){
                 if(!STEMS[i].equalsIgnoreCase(configs[i].stem))throw new IOException("Неподходящая модель "+STEMS[i]);
@@ -21,7 +22,7 @@ final class MultiSeparator {
                 try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(raw[i]),65536))){
                     Separator.runToSink(models[i],configs[i],mix,length,threads,quality,ResidualCleanup.Mode.OFF,xnnpack,stop,
                             (p,s)->progress.update(index*30+p*30/100,STEMS[index]+" · "+s),
-                            (l,r,ml,mr)->{out.writeInt(Integer.reverseBytes(Float.floatToIntBits(l)));out.writeInt(Integer.reverseBytes(Float.floatToIntBits(r)));});
+                            (l,r,ml,mr)->{out.writeInt(Integer.reverseBytes(Float.floatToIntBits(l)));out.writeInt(Integer.reverseBytes(Float.floatToIntBits(r)));},workspace);
                 }
                 if(raw[i].length()!=length*8)throw new IOException("Неполная дорожка "+STEMS[i]);
                 AudioDecode.check(stop);

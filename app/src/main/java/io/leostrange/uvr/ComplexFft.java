@@ -15,7 +15,7 @@ final class ComplexFft {
         for(int i=0;i<m;i++)reverse[i]=Integer.reverse(i)>>>(32-bits);
         cos=new double[m/2];sin=new double[m/2];
         for(int k=0;k<m/2;k++){double a=2*Math.PI*k/m;cos[k]=Math.cos(a);sin[k]=Math.sin(a);}
-        ar=new double[m];ai=new double[m];br=new double[m];bi=new double[m];cr=new double[n];ci=new double[n];
+        ar=new double[m];ai=new double[m];br=new double[m==n?0:m];bi=new double[m==n?0:m];cr=new double[m==n?0:n];ci=new double[m==n?0:n];
         if(m!=n){
             for(int i=0;i<n;i++){double a=Math.PI*((long)i*i%(2L*n))/n;cr[i]=Math.cos(a);ci[i]=Math.sin(a);br[i]=cr[i];bi[i]=ci[i];if(i>0){br[m-i]=cr[i];bi[m-i]=ci[i];}}
             radix(br,bi,false);
