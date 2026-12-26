@@ -64,7 +64,7 @@ public final class SeparationService extends Service {
         return START_NOT_STICKY;
     }
     private void runJob(String id,String inputName,Intent request){
-        File pcm=null;boolean completed=false;String terminal="Обработка завершена";
+        File pcm=null;RunDiagnostics trace=null;boolean completed=false;String terminal="Обработка завершена";
         JobStore.Result previous=jobs.result();
         try{
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
@@ -72,13 +72,14 @@ public final class SeparationService extends Service {
             int threads=Math.max(1,Math.min(8,request.getIntExtra("threads",2)));
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
+            trace=new RunDiagnostics(this,demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(threads,4):threads,quality.name());
+            final RunDiagnostics log=trace;
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
             ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
             if(demucs){
                 if(!DemucsModel.installed(this))throw new IOException("HTDemucs не установлен");
                 DemucsModel.verify(DemucsModel.file(this));
-                ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(memory);
-                if(memory.availMem<4L*1024*1024*1024)throw new IOException("Для экспериментального HTDemucs необходимо не менее 4 ГБ доступной ОЗУ");
+                checkDemucsMemory();
             }else if(four){kit=AppSettings.kit(entries);for(ModelStore.Entry e:kit)if(e==null)throw new IOException("Не установлен полный набор четырёх дорожек");}
             else{
                 String requested=request.getStringExtra("model");
@@ -87,8 +88,13 @@ public final class SeparationService extends Service {
             }
             File dir=jobs.ensureFolder(id);pcm=new File(dir,"mix.pcm");
             File[] out=new File[(four||demucs)?4:2];for(int i=0;i<out.length;i++)out[i]=new File(dir,"stem"+i+".wav");
-            progress(id,0,"Декодирование аудио…");long samples=AudioDecode.decode(this,input,pcm,stop);AudioDecode.check(stop);
-            Separator.Progress callback=(v,s)->{if(!stop.get())progress(id,v,s);};
+            progress(id,0,"Декодирование аудио…");log.event("decode",true);long samples=AudioDecode.decode(this,input,pcm,stop);AudioDecode.check(stop);
+            log.event("decoded frames="+samples,true);
+            if(samples>0xffffffd0L/4)throw new IOException("Аудиофайл слишком длинный для WAV");
+            long required=out.length*(44L+samples*4L);
+            if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
+            if(demucs)checkDemucsMemory();
+            Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);progress(id,v,s);}};
             String[] stems;
             if(demucs){
                 DemucsSeparator.run(DemucsModel.file(this),pcm,samples,out,threads,quality,stop,callback);stems=DemucsSeparator.STEMS.clone();
@@ -106,8 +112,10 @@ public final class SeparationService extends Service {
             if(!completed)throw new IOException("Задача была прервана");
             if(previous!=null&&!id.equals(previous.id))jobs.deleteDirectory(previous.id);
             terminal="Дорожки готовы к прослушиванию и экспорту";
+            log.event("complete",true);
         }catch(Throwable e){
             terminal=stop.get()?"Обработка отменена":"Ошибка: "+message(e);
+            if(trace!=null)trace.event(stop.get()?"cancelled":"failed "+e.getClass().getSimpleName(),true);
             jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
         }finally{
             if(pcm!=null)pcm.delete();
@@ -115,6 +123,10 @@ public final class SeparationService extends Service {
             final boolean ok=completed;final String text=terminal;
             main.post(()->finishService(id,ok,text));
         }
+    }
+    private void checkDemucsMemory()throws IOException{
+        ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);
+        if(m.availMem<4L*1024*1024*1024)throw new IOException("HTDemucs: требуется 4 ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
     }
     private String message(Throwable e){return e.getMessage()!=null?e.getMessage():e.getClass().getSimpleName();}
     private void progress(String id,int p,String text){

@@ -1,3 +1,12 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 10)
+
+- APK built with SDK 35, v2/v3 signature and 16 KiB alignment passed. Same application ID and signing certificate.
+- 25 JVM tests passed.
+- Real HTDemucs ONNX model SHA-256 verified (d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a).
+- Desktop ONNX Runtime Java 1.20.0, HIGH mode, 352,800 stereo frames (8 seconds) of synthetic tone: two windows, four WAV files each 1,411,244 bytes, 44.1 kHz, finite nonzero PCM.
+- Native cancellation triggered during first inference; OrtException returned and no PCM was committed in smoke test. App service cleans incomplete job directories.
+- No physical Android testing; no peak RAM reduction measurement or musical separation quality claim. Build 9 release remains untouched.
+
 # Verification — StemLynx 0.5.0-alpha01 (build 9)
 
 - APK built with SDK 35, signature v2/v3 and 16 KiB alignment verified.

@@ -51,6 +51,7 @@ public final class SettingsActivity extends BaseUiActivity {
         cancel=button("Отменить загрузку",false);progressPanel.addView(cancel);cancel.setOnClickListener(v->{stop.set(true);downloadStatus.setText("Отмена…");});
         library.addView(progressPanel);progressPanel.setVisibility(View.GONE);
         spacer(root,18);View divider=new View(this);divider.setBackgroundColor(0xff344052);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        Button diagnostics=button("Диагностика обработки  ›",false);root.addView(diagnostics);diagnostics.setOnClickListener(v->showDiagnostics());
         Button about=button(getString(R.string.about_title)+"  ›",false);root.addView(about);about.setOnClickListener(v->startActivity(new Intent(this,AboutActivity.class)));
         try{store=new ModelStore(this,prefs);store.migrate();reloadModels();}catch(Exception e){modelInfo.setText("Ошибка каталога: "+e.getMessage());}
         refresh();
@@ -79,10 +80,21 @@ public final class SettingsActivity extends BaseUiActivity {
         if(busy||processing())return;
         if(DemucsModel.installed(this)){
             UiMenus.confirm(this,"Удалить HTDemucs?","Другие модели останутся установленными.","Удалить",true,()->{if(!processing()){boolean ok=DemucsModel.file(this).delete();setBusy(false,ok?"HTDemucs удалён":"Не удалось удалить HTDemucs");}},null,null);
-        }else UiMenus.confirm(this,"HTDemucs (эксперимент)","165,6 МБ. Для обработки требуется не менее 4 ГБ свободной ОЗУ; возможны ограничения Android. Модель разделяет ударные, бас, прочие инструменты и вокал.","Скачать",false,()->{
+        }else UiMenus.confirm(this,"HTDemucs (эксперимент)","165,6 МБ. Для обработки требуется не менее 4 ГиБ доступной ОЗУ; возможны ограничения Android. Сейчас "+RunDiagnostics.memoryText(this)+". Модель разделяет ударные, бас, прочие инструменты и вокал.","Скачать",false,()->{
             if(busy||processing())return;stop.set(false);setBusy(true,"Загрузка HTDemucs…");
             worker.execute(()->{try{DemucsModel.download(this,stop,this::reportProgress);finished("HTDemucs установлен");}catch(Exception e){finished(stop.get()?"Отменено":"HTDemucs: "+e.getMessage());}});
         },"Источник",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://huggingface.co/StemSplitio/htdemucs-onnx"))));
+    }
+    private void showDiagnostics(){
+        String trace=RunDiagnostics.read(this);
+        if(trace.isEmpty()){Toast.makeText(this,"Нет данных последней обработки",Toast.LENGTH_SHORT).show();return;}
+        android.app.Dialog dialog=new android.app.Dialog(this);dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout body=column();body.setPadding(dp(18),dp(16),dp(18),dp(16));body.setBackground(UiMenus.shape(this,panel,24,UiMenus.BORDER));
+        body.addView(label("Диагностика",20,fg,true));body.addView(label("Локально; без имён файлов и аудио. Можно скопировать для отчёта об ошибке.",13,muted,false));
+        ScrollView scroll=new ScrollView(this);TextView text=label(trace,12,fg,false);text.setTypeface(android.graphics.Typeface.MONOSPACE);text.setTextIsSelectable(true);scroll.addView(text);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        Button copy=button("Копировать",true);body.addView(copy);copy.setOnClickListener(v->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);clipboard.setPrimaryClip(ClipData.newPlainText("StemLynx diagnostics",trace));Toast.makeText(this,"Скопировано",Toast.LENGTH_SHORT).show();});
+        Button close=button("Закрыть",false);body.addView(close);close.setOnClickListener(v->dialog.dismiss());dialog.setContentView(body);dialog.show();
+        android.view.Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));w.setDimAmount(.22f);w.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32)),Math.min(dp(620),(int)(getResources().getDisplayMetrics().heightPixels*.83f)));}
     }
     private void select(ModelStore.Entry entry){selected=entry;prefs.edit().putString("selectedModel",entry.id).apply();modelInfo.setText(entry.config.stem+" · "+entry.config.fft+" FFT · "+entry.config.frames+" frames");}
     private void reloadModels(){
