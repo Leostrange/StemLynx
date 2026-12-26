@@ -8,7 +8,7 @@ import java.util.*;
 
 public final class SettingsActivity extends BaseUiActivity {
     private SharedPreferences prefs;private JobStore jobs;
-    private DropdownField mode,quality,threads,cleanup,backend;private LinearLayout backendPanel;private TextView modelInfo,lockInfo,qualityInfo,cleanupInfo;private Button catalog;private LinearLayout cleanupPanel;private boolean cleanupSupported;
+    private DropdownField mode,quality,threads,cleanup,backend;private LinearLayout backendPanel;private TextView modelInfo,lockInfo,qualityInfo,cleanupInfo,backendInfo,threadInfo;private Button catalog;private LinearLayout cleanupPanel;private boolean cleanupSupported;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,800);}};
     @Override public void onCreate(Bundle b){
@@ -17,7 +17,7 @@ public final class SettingsActivity extends BaseUiActivity {
         lockInfo=label("",13,accent,false);root.addView(lockInfo);lockInfo.setVisibility(View.GONE);
         LinearLayout engine=card(root);engine.addView(label("Разделение",19,fg,true));
         engine.addView(label("Режим",14,muted,false));mode=new DropdownField(this);mode.setItems(AppSettings.MODES);mode.setSelection(AppSettings.mode(prefs));engine.addView(mode);
-        mode.setOnSelectionChanged(i->{prefs.edit().putInt("mode",i).apply();updateQuality();refreshModel();});
+        mode.setOnSelectionChanged(i->{prefs.edit().putInt("mode",i).apply();updateQuality();updateCompute();refreshModel();refresh();});
         spacer(engine,10);engine.addView(label("Качество",14,muted,false));quality=new DropdownField(this);quality.setItems(AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));engine.addView(quality);
         quality.setOnSelectionChanged(i->prefs.edit().putInt("quality",i).apply());
         qualityInfo=label("",12,muted,false);engine.addView(qualityInfo);updateQuality();spacer(engine,8);
@@ -26,12 +26,12 @@ public final class SettingsActivity extends BaseUiActivity {
         cleanup.setOnSelectionChanged(i->prefs.edit().putInt("cleanup",i).apply());
         cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции, не обещанный процент удаления голоса. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);spacer(engine,8);
         engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
-        threads.setOnSelectionChanged(i->prefs.edit().putInt("threadIndex",i).apply());
-        engine.addView(label("Автоматически: 1–4 потока в зависимости от доступной ОЗУ и CPU. Ручной выбор сохраняется.",12,muted,false));
+        threads.setOnSelectionChanged(i->{prefs.edit().putInt("threadIndex",CpuProfile.savedThreadIndex(i,AppSettings.mode(prefs)>=2)).apply();updateComputeInfo();});
+        threadInfo=label("",12,muted,false);engine.addView(threadInfo);
         spacer(engine,10);backendPanel=column();backendPanel.addView(label("Вычислительный профиль",14,muted,false));
         backend=new DropdownField(this);backend.setItems(AppSettings.BACKENDS);backend.setSelection(AppSettings.xnnpack(prefs)?1:0);backendPanel.addView(backend);
         backend.setOnSelectionChanged(i->prefs.edit().putInt("backend",i).apply());
-        backendPanel.addView(label("XNNPACK — экспериментальный CPU-профиль MDX-Net и Kuielab B. При ошибке ONNX повторяем обработку на обычном CPU; ускорение не гарантируется.",12,muted,false));engine.addView(backendPanel);
+        backendInfo=label("",12,muted,false);backendPanel.addView(backendInfo);engine.addView(backendPanel);updateCompute();
         if(Build.VERSION.SDK_INT>=31)engine.addView(label("SoC: "+Build.SOC_MANUFACTURER+" "+Build.SOC_MODEL,12,muted,false));
         spacer(root,14);LinearLayout library=card(root);library.addView(label("Модели",19,fg,true));modelInfo=label("",14,muted,false);library.addView(modelInfo);
         catalog=button("Каталог моделей  ›",true);library.addView(catalog);catalog.setOnClickListener(v->startActivity(new Intent(this,ModelCatalogActivity.class)));
@@ -40,14 +40,28 @@ public final class SettingsActivity extends BaseUiActivity {
         Button about=button(getString(R.string.about_title)+"  ›",false);root.addView(about);about.setOnClickListener(v->startActivity(new Intent(this,AboutActivity.class)));
         refreshModel();refresh();
     }
-    @Override protected void onResume(){super.onResume();mode.setSelection(AppSettings.mode(prefs));updateQuality();refreshModel();refresh();}
+    @Override protected void onResume(){super.onResume();mode.setSelection(AppSettings.mode(prefs));updateQuality();updateCompute();refreshModel();refresh();}
     @Override protected void onStart(){super.onStart();handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onStop(){handler.removeCallbacks(tick);super.onStop();}
     private void refresh(){
         boolean processing=jobs.state().busy()||SeparationService.activeId!=null;
         lockInfo.setVisibility(processing?View.VISIBLE:View.GONE);lockInfo.setText(processing?"Идёт разделение. Изменения моделей доступны после завершения.":"");
-        backendPanel.setVisibility(AppSettings.mode(prefs)<2?View.VISIBLE:View.GONE);backend.setEnabled(!processing);
+        backend.setEnabled(!processing&&AppSettings.mode(prefs)<2);updateComputeInfo();
         mode.setEnabled(!processing);quality.setEnabled(!processing);threads.setEnabled(!processing);cleanup.setEnabled(!processing&&cleanupSupported);
+    }
+    private void updateCompute(){
+        boolean demucs=AppSettings.mode(prefs)>=2;
+        threads.setItems(demucs?CpuProfile.DEMUCS_THREADS:AppSettings.THREADS);
+        threads.setSelection(CpuProfile.displayedThreadIndex(AppSettings.threadIndex(prefs),demucs));
+        backend.setItems(demucs?new String[]{AppSettings.BACKENDS[0]}:AppSettings.BACKENDS);
+        backend.setSelection(demucs?0:AppSettings.xnnpack(prefs)?1:0);
+        backendInfo.setText(demucs?"HTDemucs и HTDemucs Lite используют CPU. XNNPACK пока доступен только для MDX-Net и Kuielab B.":"XNNPACK — экспериментальный CPU-профиль. При ошибке ONNX повторяем обработку на обычном CPU; ускорение не гарантируется.");
+        updateComputeInfo();
+    }
+    private void updateComputeInfo(){
+        boolean demucs=AppSettings.mode(prefs)>=2;
+        int effective=CpuProfile.choose(AppSettings.requestedThreads(prefs),Runtime.getRuntime().availableProcessors(),RunDiagnostics.memory(this).availMem,demucs);
+        threadInfo.setText("Фактически: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока в зависимости от ОЗУ и CPU."));
     }
     private void refreshModel(){
         try{

@@ -58,14 +58,34 @@ public final class SeparationService extends Service {
             final Intent request=new Intent(intent);final String inputName=source;
             worker.execute(()->runJob(id,inputName,request));
         }catch(Exception e){
+            if(intent.hasExtra("batch_inputs"))BatchRequest.release(this,intent);
             jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить фоновую обработку: "+message(e));
             finishService(id,false,"Ошибка запуска");
         }
         return START_NOT_STICKY;
     }
     private void runJob(String id,String inputName,Intent request){
-        File pcm=null;RunDiagnostics trace=null;boolean completed=false;String terminal="Обработка завершена";
+        if(request.hasExtra("batch_inputs")){runBatch(id,request);return;}
+        boolean completed=false;String terminal="Обработка завершена";
         JobStore.Result previous=jobs.result();
+        try{
+            JobStore.Result r=processItem(id,inputName,request,jobs.ensureFolder(id),(p,t)->progress(id,p,t));
+            AudioDecode.check(stop);
+            completed=jobs.complete(id,inputName,r.stems,r.frames);
+            if(!completed)throw new IOException("Задача была прервана");
+            if(previous!=null&&!id.equals(previous.id))jobs.deleteDirectory(previous.id);
+            terminal="Дорожки готовы к прослушиванию и экспорту";
+        }catch(Throwable e){
+            terminal=stop.get()?"Обработка отменена":"Ошибка: "+message(e);
+            jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
+        }finally{
+            if(!completed)jobs.deleteDirectory(id);
+            final boolean ok=completed;final String text=terminal;
+            main.post(()->finishService(id,ok,text));
+        }
+    }
+    private JobStore.Result processItem(String id,String inputName,Intent request,File dir,Separator.Progress report)throws Exception{
+        File pcm=null;RunDiagnostics trace=null;
         try{
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
             boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false),splitDemucs=demucs&&request.getBooleanExtra("splitDemucs",false);
@@ -88,15 +108,15 @@ public final class SeparationService extends Service {
                 for(ModelStore.Entry e:entries)if(e.id.equals(requested)){chosen=e;break;}
                 if(chosen==null)throw new IOException("Выбранная модель недоступна");
             }
-            File dir=jobs.ensureFolder(id);pcm=new File(dir,"mix.pcm");
+            pcm=new File(dir,"mix.pcm");
             File[] out=new File[(four||demucs)?4:2];for(int i=0;i<out.length;i++)out[i]=new File(dir,"stem"+i+".wav");
-            progress(id,0,"Декодирование аудио…");log.event("decode",true);long samples=AudioDecode.decode(this,input,pcm,stop);AudioDecode.check(stop);
+            report.update(0,"Декодирование аудио…");log.event("decode",true);long samples=AudioDecode.decode(this,input,pcm,stop);AudioDecode.check(stop);
             log.event("decoded frames="+samples,true);
             if(samples>0xffffffd0L/4)throw new IOException("Аудиофайл слишком длинный для WAV");
             long required=ModelRequirements.outputBytes(samples,out.length,four&&!demucs);
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
             if(demucs)checkDemucsMemory(splitDemucs);
-            Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);progress(id,v,s);}};
+            Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);report.update(v,s);}};
             final boolean requestedXnnpack=request.getBooleanExtra("xnnpack",false);
             boolean supported=false;
             if(requestedXnnpack&&!demucs)try{supported=ai.onnxruntime.OrtEnvironment.getAvailableProviders().contains(ai.onnxruntime.OrtProvider.XNNPACK);}catch(LinkageError|RuntimeException ignored){}
@@ -110,35 +130,56 @@ public final class SeparationService extends Service {
             }else if(four){
                 File[] paths=new File[3];ModelConfig[] configs=new ModelConfig[3];
                 for(int i=0;i<3;i++){paths[i]=kit[i].file;configs[i]=kit[i].config;}
-                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->MultiSeparator.run(paths,configs,inputPcm,samples,out,dir,threads,quality,x,stop,callback),()->{log.event("backend_fallback=CPU",true);progress(id,0,"Повтор на CPU…");});
+                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->MultiSeparator.run(paths,configs,inputPcm,samples,out,dir,threads,quality,x,stop,callback),()->{log.event("backend_fallback=CPU",true);report.update(0,"Повтор на CPU…");});
                 stems=MultiSeparator.STEMS.clone();
             }else{
                 ResidualCleanup.Mode cleanup=ResidualCleanup.effective(ResidualCleanup.Mode.at(request.getIntExtra("cleanup",0)),chosen.config.stem);
                 log.event("residual_cleanup="+cleanup.name(),true);
                 final ModelStore.Entry model=chosen;
-                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->Separator.run(model.file,model.config,inputPcm,samples,out[0],out[1],threads,quality,cleanup,x,stop,callback),()->{log.event("backend_fallback=CPU",true);progress(id,0,"Повтор на CPU…");});
+                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->Separator.run(model.file,model.config,inputPcm,samples,out[0],out[1],threads,quality,cleanup,x,stop,callback),()->{log.event("backend_fallback=CPU",true);report.update(0,"Повтор на CPU…");});
                 stems=new String[]{chosen.config.stem,chosen.config.other()};
             }
             long inferenceMs=SystemClock.elapsedRealtime()-inferenceStart;
             log.event(String.format(java.util.Locale.ROOT,"backend_completed=%s inference_ms=%d audio_seconds=%.3f real_time_factor=%.3f",usedXnnpack?"XNNPACK+CPU (partition not measured)":"CPU",inferenceMs,samples/44100d,inferenceMs/1000d/(samples/44100d)),true);
             AudioDecode.check(stop);
             for(File f:out)if(!f.isFile()||f.length()!=44L+samples*4L)throw new IOException("Результат записан не полностью");
-            completed=jobs.complete(id,inputName,stems,samples);
-            if(!completed)throw new IOException("Задача была прервана");
-            if(previous!=null&&!id.equals(previous.id))jobs.deleteDirectory(previous.id);
-            terminal="Дорожки готовы к прослушиванию и экспорту";
             log.event("complete",true);
-        }catch(Throwable e){
-            terminal=stop.get()?"Обработка отменена":"Ошибка: "+message(e);
+            return new JobStore.Result(id,inputName,stems,out,samples);
+        }catch(Exception|Error e){
             if(trace!=null)trace.event(stop.get()?"cancelled":"failed "+e.getClass().getSimpleName(),true);
-            jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
+            throw e;
         }finally{
             if(trace!=null)try{trace.close();}catch(RuntimeException ignored){}
             if(pcm!=null)pcm.delete();
-            if(!completed)jobs.deleteDirectory(id);
-            final boolean ok=completed;final String text=terminal;
-            main.post(()->finishService(id,ok,text));
         }
+    }
+    private void runBatch(String id,Intent request){
+        int[] completed={0};int total=0;boolean success=false;String terminal;
+        try{
+            String[] inputs=request.getStringArrayExtra("batch_inputs"),names=request.getStringArrayExtra("batch_names");
+            Uri tree=request.getData();
+            if(inputs==null||names==null||inputs.length!=names.length||inputs.length<2||inputs.length>BatchPlan.MAX_FILES||tree==null)throw new IOException("Некорректная очередь");
+            total=inputs.length;final int count=total;
+            ExportFormat format=ExportFormat.at(request.getIntExtra("batch_format",0));
+            BatchPlan.execute(count,stop,i->{
+                final int index=i;
+                final String prefix="Файл "+(i+1)+" / "+count+" · ";
+                Intent item=new Intent(request).setData(Uri.parse(inputs[i]));
+                try{
+                    JobStore.Result r=processItem(id,names[i],item,jobs.ensureFolder(id),(p,t)->progress(id,BatchPlan.progress(index,count,p,0),prefix+t));
+                    BatchOutput.write(this,tree,r,index,format,stop,p->progress(id,BatchPlan.progress(index,count,100,p),prefix+"Экспорт…"));
+                }finally{jobs.deleteDirectory(id);}
+            },n->completed[0]=n);
+            success=true;terminal="Пакет готов · "+completed[0]+" / "+total+" аудиофайлов";
+        }catch(Throwable e){
+            terminal=(stop.get()?"Очередь отменена":"Очередь остановлена: "+message(e))+" · сохранено "+completed[0]+" / "+total;
+        }finally{
+            BatchRequest.release(this,request);
+            jobs.deleteDirectory(id);
+        }
+        jobs.finish(id,success?JobLifecycle.DONE:stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
+        final boolean ok=success;final String text=terminal;
+        main.post(()->finishService(id,ok,text));
     }
     private void checkDemucsMemory(boolean split)throws IOException{
         ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);

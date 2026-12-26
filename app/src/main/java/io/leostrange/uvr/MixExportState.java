@@ -7,18 +7,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class MixExportState {
     static final MixExportState INSTANCE=new MixExportState();
     static final class Snapshot{
-        final String token,job,message;final int progress;final boolean busy,cancelling;
-        Snapshot(String token,String job,String message,int progress,boolean busy,boolean cancelling){this.token=token;this.job=job;this.message=message;this.progress=progress;this.busy=busy;this.cancelling=cancelling;}
+        final String token,job,message;final int progress;final boolean busy,cancelling;final long updated;
+        Snapshot(String token,String job,String message,int progress,boolean busy,boolean cancelling,long updated){this.token=token;this.job=job;this.message=message;this.progress=progress;this.busy=busy;this.cancelling=cancelling;this.updated=updated;}
     }
-    private String token,job,message="";private int progress;private boolean busy,mix;private AtomicBoolean stop;
-    synchronized Snapshot snapshot(){return new Snapshot(token,job,message,progress,busy,busy&&stop.get());}
+    private String token,job,message="";private int progress;private long updated;private boolean busy,mix;private AtomicBoolean stop;
+    synchronized Snapshot snapshot(){return new Snapshot(token,job,message,progress,busy,busy&&stop.get(),updated);}
     synchronized String begin(String job){return begin(job,true);}
     synchronized String begin(String job,boolean mix){
         if(busy||job==null)return null;
-        token=UUID.randomUUID().toString();this.job=job;this.mix=mix;message="Подготовка экспорта…";progress=0;busy=true;stop=new AtomicBoolean();return token;
+        token=UUID.randomUUID().toString();this.job=job;this.mix=mix;message="Подготовка экспорта…";progress=0;busy=true;updated=System.currentTimeMillis();stop=new AtomicBoolean();return token;
     }
     synchronized AtomicBoolean cancellation(String token){return busy&&this.token.equals(token)?stop:null;}
     synchronized void update(String token,int p){if(cancellation(token)!=null&&!stop.get()){progress=Math.max(progress,Math.min(99,p));message=mix?"Экспорт микса…":"Экспорт дорожек…";}}
     synchronized boolean cancel(String token){if(cancellation(token)==null)return false;stop.set(true);message="Отмена экспорта…";return true;}
-    synchronized boolean finish(String token,boolean ok,String text){if(cancellation(token)==null)return false;busy=false;message=text;if(ok)progress=100;return true;}
+    synchronized boolean finish(String token,boolean ok,String text){if(cancellation(token)==null)return false;busy=false;updated=System.currentTimeMillis();message=text;if(ok)progress=100;return true;}
 }

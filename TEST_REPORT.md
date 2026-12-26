@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 17)
+
+- 63 JVM tests passed (7 new): sequential item order and completed count, stop on failure, cancellation between items, queue size limit, weighted progress, safe distinct names and Demucs thread mapping.
+- Settings now display the CPU-only backend for Demucs/Lite, with XNNPACK availability explanation; thread list 1/2/4/auto, effective value shown. Existing MDX preference retained.
+- Batch execution reuses the inference routine sequentially; 2–20 distinct user-selected inputs, all stems encoded to a fresh per-input directory using WAV/FLAC/MP3, one input's temporary PCM/WAV at a time. Previous single result retained. Stop on first failure; completed outputs are not deleted. Incomplete folder cleanup is best-effort.
+- Android integration is compiled, not device-tested. SAF persistent grants, multi-picker, folder creation, cancellation while exporting, notification behavior and process death require device verification. No automatic resume. No new Android RAM or inference benchmark.
+- SDK 35 package signed with previous certificate; v2/v3 and 16 KiB alignment verified. Build 17 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 16)
 
 - 56 JVM tests passed (7 new): provider eligibility, single retry on linkage failure, no retry after success, disk failure, cancellation, CPU/second failure or OOM.
