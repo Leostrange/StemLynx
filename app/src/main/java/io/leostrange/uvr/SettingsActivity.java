@@ -24,7 +24,7 @@ public final class SettingsActivity extends BaseUiActivity {
         cleanupPanel=column();cleanupPanel.addView(label("Очистка остаточного вокала",14,muted,false));
         cleanup=new DropdownField(this);cleanup.setItems(AppSettings.CLEANUP);cleanup.setSelection(AppSettings.cleanup(prefs));cleanupPanel.addView(cleanup);
         cleanup.setOnSelectionChanged(i->prefs.edit().putInt("cleanup",i).apply());
-        cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная ограничивает коррекцию по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);spacer(engine,8);
+        cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная плавно меняет коррекцию и защищает пики по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);spacer(engine,8);
         engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
         threads.setOnSelectionChanged(i->{prefs.edit().putInt("threadIndex",CpuProfile.savedThreadIndex(i,AppSettings.mode(prefs)>=2)).apply();updateComputeInfo();});
         threadInfo=label("",12,muted,false);engine.addView(threadInfo);
@@ -78,7 +78,7 @@ public final class SettingsActivity extends BaseUiActivity {
             cleanupSupported=m==0&&chosen!=null&&ResidualCleanup.supports(chosen.config.stem);
             cleanupPanel.setVisibility(m==0?View.VISIBLE:View.GONE);
             cleanup.setSelection(AppSettings.cleanup(prefs));cleanup.setEnabled(cleanupSupported&&!jobs.state().busy()&&SeparationService.activeId==null);
-            cleanupInfo.setText(cleanupSupported?"Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная ограничивает коррекцию по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.":"Доступна только для моделей вокал / инструментал.");
+            cleanupInfo.setText(cleanupSupported?"Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная плавно меняет коррекцию и защищает пики по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.":"Доступна только для моделей вокал / инструментал.");
         }catch(Exception e){modelInfo.setText("Модели недоступны");cleanupSupported=false;cleanup.setEnabled(false);cleanupPanel.setVisibility(View.GONE);}
     }
     private void updateQuality(){

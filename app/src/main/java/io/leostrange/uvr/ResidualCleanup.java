@@ -32,36 +32,62 @@ final class ResidualCleanup {
             if(Float.isFinite(next))primary[c][i]=next;
         }
     }
-    /** Stereo-linked blockwise residual correction. Bound removed energy and reject poorly
-     * aligned predictions; no claim that correlation proves a vocal component. */
+    /** Stereo-linked 20 ms correction with bounded look-ahead. Each segment starts
+     * and ends at the lower adjacent confidence, avoiding discontinuities when
+     * confidence drops. No track-sized buffers or extra model inference. */
     static void applyAdaptive(float[][] mix,float[][] primary,float[][] secondary,int from,int until,float gain,boolean vocals){
-        final int block=882;double previous=0;
-        for(int start=from;start<until;start+=block){
-            int end=Math.min(until,start+block);double energy=0,deltaEnergy=0,dot=0;
-            for(int c=0;c<2;c++)for(int i=start;i<end;i++){
+        if(from>=until||!(gain>0)||!Float.isFinite(gain))return;
+        final int block=882;
+        int end=Math.min(until,from+block);
+        double current=target(mix,primary,secondary,from,end,gain,vocals),previous=current;
+        for(int start=from;start<until;start=end){
+            end=Math.min(until,start+block);
+            int nextEnd=Math.min(until,end+block);
+            // The future target must be measured before modifying either block.
+            double next=end<until?target(mix,primary,secondary,end,nextEnd,gain,vocals):current;
+            double begin=Math.min(previous,current),finish=Math.min(current,next);
+            int n=end-start;
+            for(int i=start;i<end;i++){
+                // Smoothstep ramps cover the first/last half. Endpoints are
+                // shared exactly by adjacent blocks and never exceed local cap.
+                double phase=n==1?.5:(double)(i-start)/(n-1);
+                double strength=phase<.5
+                    ?begin+(current-begin)*ramp(phase*2)
+                    :finish+(current-finish)*ramp((1-phase)*2);
+                // A single-sample tail must also honor both boundaries.
+                if(n==1)strength=Math.min(begin,finish);
+                float left=primary[0][i],right=primary[1][i],sl=secondary[0][i],sr=secondary[1][i];
+                if(!Float.isFinite(left)||!Float.isFinite(right)||!Float.isFinite(sl)||!Float.isFinite(sr)
+                    ||!Float.isFinite(mix[0][i])||!Float.isFinite(mix[1][i]))continue;
+                float l=(float)(left+strength*(vocals?sl:(double)sl-left));
+                float r=(float)(right+strength*(vocals?sr:(double)sr-right));
+                if(Float.isFinite(l)&&Float.isFinite(r)){primary[0][i]=l;primary[1][i]=r;}
+            }
+            previous=current;current=next;
+        }
+    }
+    private static double ramp(double x){return x*x*(3-2*x);}
+    private static double target(float[][] mix,float[][] primary,float[][] secondary,int from,int until,float gain,boolean vocals){
+        double energy=0,deltaEnergy=0,dot=0,peak=0;int samples=0;
+        for(int i=from;i<until;i++){
+            if(!Float.isFinite(primary[0][i])||!Float.isFinite(primary[1][i])
+                ||!Float.isFinite(secondary[0][i])||!Float.isFinite(secondary[1][i])
+                ||!Float.isFinite(mix[0][i])||!Float.isFinite(mix[1][i]))continue;
+            for(int c=0;c<2;c++){
                 double p=primary[c][i],s=secondary[c][i],m=mix[c][i];
-                if(!Double.isFinite(p)||!Double.isFinite(s)||!Double.isFinite(m))continue;
                 double inst=vocals?m-p*gain:p*gain,removed=(vocals?s:p-s)*gain;
                 energy+=inst*inst;deltaEnergy+=removed*removed;dot+=inst*removed;
+                peak=Math.max(peak,Math.abs(removed));samples++;
             }
-            double target=0;
-            if(energy>1e-12&&deltaEnergy>1e-12){
-                double correlation=dot/Math.sqrt(energy*deltaEnergy);
-                double confidence=Math.max(0,Math.min(1,(correlation-.05)/.30));
-                target=Mode.ADAPTIVE.strength*confidence*Math.min(1,.6*Math.sqrt(energy/deltaEnergy));
-            }
-            // Ease in on rising confidence; a decrease is immediate to honor energy limit.
-            double begin=Math.min(previous,target),limit=3*Math.sqrt(energy/Math.max(1,2*(end-start)));
-            for(int i=start;i<end;i++){
-                double strength=begin+(target-begin)*(i-start+1)/(end-start);
-                for(int c=0;c<2;c++){
-                    float p=primary[c][i],s=secondary[c][i];if(!Float.isFinite(p)||!Float.isFinite(s))continue;
-                    double delta=(vocals?s:s-p)*strength;
-                    delta=Math.max(-limit/gain,Math.min(limit/gain,delta));
-                    float next=(float)(p+delta);if(Float.isFinite(next))primary[c][i]=next;
-                }
-            }
-            previous=target;
         }
+        // Per-sample energy threshold: short final blocks and quiet audio
+        // receive the same criterion as full blocks.
+        if(samples==0||energy<=1e-15*samples||deltaEnergy<=1e-15*samples||dot<=0)return 0;
+        double correlation=dot/Math.sqrt(energy*deltaEnergy);
+        double confidence=Math.max(0,Math.min(1,(correlation-.05)/.30));
+        double strength=Mode.ADAPTIVE.strength*confidence*Math.min(1,.6*Math.sqrt(energy/deltaEnergy));
+        // A shared scalar rather than independent hard clips preserves the
+        // correction waveform and stereo image, including isolated peaks.
+        return Math.min(strength,Math.min(dot/deltaEnergy,3*Math.sqrt(energy/samples)/peak));
     }
 }

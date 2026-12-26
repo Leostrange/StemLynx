@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 28)
+
+- 150 JVM tests passed (6 new). Continuous gain at internal block boundaries, low-level aligned leakage and short tail, silence/padding, linked peak scaling, invalid stereo pair, synthetic orthogonal background preservation.
+- Synthetic controlled test: residual component energy after adaptive correction <25% of original; orthogonal stereo background error energy <1e-12. This measures a supplied idealized secondary estimate, not model accuracy.
+- Adaptive mode only. No additional inference, full-track arrays, model changes, or overlap algorithm changes. APK v2/v3 and 16 KiB alignment verified with original certificate. Android device quality and performance unmeasured.
+
+- Real UVR Main (catalog SHA-256 verified), desktop ORT 1.20, 2 CPU threads, BALANCED + ADAPTIVE, 88,200 synthetic frames, via scripts/ResidualCleanupSmoke.java: old/new residual voice projection 0.99864/0.99863, background relative RMS error 0.45812/0.45812, max mixture reconstruction error 1 PCM16 LSB in both. No meaningful improvement in model separation on this short input; tests establish smoother control, not real-song quality.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 27)
 
 - Real Kuielab B desktop ORT 1.20 comparison: all three model SHA-256 verified, synthetic 22050-frame PCM, HIGH, 2 threads. All four WAVs byte-identical to Build 26 (88,244 bytes each). Reproducible harness: scripts/MdxWorkspaceCompare.java.
