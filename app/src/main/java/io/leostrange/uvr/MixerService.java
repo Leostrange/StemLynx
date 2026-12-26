@@ -79,14 +79,14 @@ public final class MixerService extends Service {
     private void stream(JobStore.Result r){
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
         RandomAccessFile[] in=new RandomAccessFile[r.files.length];RandomAccessFile original=null;AudioTrack track=null;long epoch=-1,base=0,next=0;int pending=0,offset=0;
-        byte[][] data=new byte[in.length][4096];byte[][] referenceData={new byte[4096]};float[] unity={1};short[] mixed=new short[2048];MixDsp.Processor dsp=new MixDsp.Processor(state.snapshot().spec()),referenceDsp=new MixDsp.Processor(MixDsp.Spec.neutral(unity));
+        byte[][] data=new byte[in.length][4096];byte[][] referenceData={new byte[4096]};float[] unity={1};short[] mixed=new short[2048];MixDsp.Processor dsp=new MixDsp.Processor(MixDsp.Spec.neutral(new float[in.length])),referenceDsp=new MixDsp.Processor(MixDsp.Spec.neutral(unity));
         try{
             for(int k=0;k<in.length;k++)in[k]=new RandomAccessFile(r.files[k],"r");
             File ref=ReferenceWave.available(r.files[0].getParentFile(),r.frames);
             if(ref!=null)try{original=new RandomAccessFile(ref,"r");}catch(IOException ignored){}
             if(original==null)state.disableReference(r.id);
             while(!closing.get()){
-                MixerState.Snapshot s=state.snapshot();if(!r.id.equals(s.id))break;
+                MixerState.PlaybackSnapshot s=state.playbackSnapshot();if(!r.id.equals(s.id))break;
                 if(track!=null){
                     long end=LoopRange.limit(s.loop,s.loopEnd,r.frames);long played=Math.min(end,base+Integer.toUnsignedLong(track.getPlaybackHeadPosition()));
                     state.position(r.id,epoch,played);
@@ -95,7 +95,7 @@ public final class MixerService extends Service {
                 }
                 if(!s.playing){Thread.sleep(25);continue;}
                 if(track==null){
-                    s=state.snapshot();if(!s.playing)continue;epoch=s.revision;base=next=s.position;
+                    s=state.playbackSnapshot();if(!s.playing)continue;epoch=s.revision;base=next=s.position;
                     if(next>=LoopRange.limit(s.loop,s.loopEnd,r.frames)){if(s.loop)state.loopBack(r.id,epoch);else state.ended(r.id,epoch);continue;}
                     MixDsp.Spec startSpec=s.spec();dsp.update(startSpec);dsp.reset();
                     // Warm stateful effects using at most 250 ms of earlier PCM, without playing it.
@@ -108,8 +108,8 @@ public final class MixerService extends Service {
                     }
                     if(closing.get())break;
                     for(RandomAccessFile f:in)f.seek(44+next*4);if(original!=null)original.seek(44+next*4);
-                    MixerState.Snapshot live=state.snapshot();if(!live.playing||live.revision!=epoch||!r.id.equals(live.id))continue;
-                    track=createTrack();track.play();pending=offset=0;
+                    MixerState.PlaybackSnapshot live=state.playbackSnapshot();if(!live.playing||live.revision!=epoch||!r.id.equals(live.id))continue;
+                    SpectrumMonitor.INSTANCE.restart(r.id,epoch);track=createTrack();track.play();pending=offset=0;
                 }
                 long end=LoopRange.limit(s.loop,s.loopEnd,r.frames);
                 if(pending==0&&next<end){
@@ -122,7 +122,7 @@ public final class MixerService extends Service {
                     }
                     pending=frames*2;offset=0;next+=frames;
                 }
-                if(pending>0){int n=track.write(mixed,offset,pending,AudioTrack.WRITE_NON_BLOCKING);if(n<0)throw new IOException("Ошибка аудиовыхода: "+n);pending-=n;offset+=n;if(n==0)Thread.sleep(5);}else Thread.sleep(10);
+                if(pending>0){int n=track.write(mixed,offset,pending,AudioTrack.WRITE_NON_BLOCKING);if(n<0)throw new IOException("Ошибка аудиовыхода: "+n);if(n>0)SpectrumMonitor.INSTANCE.offer(r.id,epoch,mixed,offset,n);pending-=n;offset+=n;if(n==0)Thread.sleep(5);}else Thread.sleep(10);
             }
         }catch(InterruptedException ignored){}catch(Exception e){state.fail(r.id,"Ошибка воспроизведения: "+e.getMessage());main.post(()->stopSelf());}
         finally{if(track!=null){try{track.pause();track.flush();}catch(Exception ignored){}track.release();}for(RandomAccessFile f:in)if(f!=null)try{f.close();}catch(IOException ignored){}if(original!=null)try{original.close();}catch(IOException ignored){}}

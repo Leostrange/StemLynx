@@ -18,7 +18,7 @@ final class WaveformView extends View {
     }
     @Override public boolean performClick(){super.performClick();return true;}
     void setPeaks(float[] v){peaks=v;invalidate();}
-    void update(float pos,boolean active){position=pos;audible=active;invalidate();}
+    void update(float pos,boolean active){if(position==pos&&audible==active)return;position=pos;audible=active;invalidate();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);float w=getWidth(),h=getHeight(),mid=h/2;
         p.setColor(0xff263445);c.drawRoundRect(0,0,w,h,UiMenus.dp(getContext(),8),UiMenus.dp(getContext(),8),p);

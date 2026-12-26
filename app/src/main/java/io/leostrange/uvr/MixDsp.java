@@ -37,6 +37,7 @@ final class MixDsp {
         private Spec spec;private final Biquad[][] filters;private final int count;private double peak;private final MasterDynamics dynamics=new MasterDynamics();
         Processor(Spec initial){count=initial.gains.length;filters=new Biquad[count*2][5];update(initial);}
         void update(Spec next){
+            if(spec==next)return;
             if(next.gains.length!=count)throw new IllegalArgumentException("Track count changed");
             for(int i=0;i<count;i++)for(int b=0;b<3;b++)if(spec==null||spec.eq[i*3+b]!=next.eq[i*3+b]){
                 for(int c=0;c<2;c++)filters[i*2+c][b]=next.eq[i*3+b]==0?null:Biquad.at(b,next.eq[i*3+b]);
@@ -64,11 +65,12 @@ final class MixDsp {
                     if(v>32767||v< -32768)clipped++;out[j]=(short)Math.max(-32768,Math.min(32767,v));
                 }return clipped;
             }
+            boolean hasDynamics=spec.hasDynamics();
             for(int j=0;j<samples;j+=2){
                 double left=sum(sources,j,0),right=sum(sources,j+1,1);
                 double fade=fade(start+j/2,total,spec.fadeIn,spec.fadeOut);
                 left*=fade;right*=fade;
-                double gain=spec.hasDynamics()?dynamics.gain(Math.max(Math.abs(left),Math.abs(right))):1;
+                double gain=hasDynamics?dynamics.gain(Math.max(Math.abs(left),Math.abs(right))):1;
                 left*=gain*scale;right*=gain*scale;
                 peak=Math.max(peak,Math.max(Math.abs(left),Math.abs(right)));
                 long l=Math.round(left),r=Math.round(right);

@@ -12,7 +12,7 @@ public final class MixerActivity extends BaseUiActivity {
     private final MixerState state=MixerState.INSTANCE;
     private static final int EXPORT_FOLDER=61;
     private JobStore.Result result;private SeekBar seek;private TextView time,problem,exportMessage;private Button play,exportButton,exportCancel;private TextView mixMode,originalMode,comparisonInfo;private WaveformView referenceWave;
-    private ProgressBar exportProgress;private float[] pendingGains;private String pendingId;private int pendingFormat;private DropdownField format,fadeInField,fadeOutField;private float[] pendingPan,pendingEq,pendingParam;private long pendingFadeIn,pendingFadeOut;private TextView loopLabel,loopToggle,meterText;private ProgressBar meterBar;private DropdownField rangeScope;private CheckBox normalizeBox;private long pendingRangeStart,pendingRangeEnd;private boolean pendingNormalize,pendingLimiter,syncMaster;private int pendingCompressor;private DropdownField compressorField;private CheckBox limiterBox;private TextView masterButton;private DropdownField presetField;private EffectPresetLibrary presetLibrary;private List<EffectPresetLibrary.Entry> visiblePresets=Collections.emptyList();private final List<SeekBar> paramSliders=new ArrayList<>();private final List<TextView> paramValues=new ArrayList<>();
+    private ProgressBar exportProgress;private float[] pendingGains;private String pendingId;private int pendingFormat;private DropdownField format,fadeInField,fadeOutField;private float[] pendingPan,pendingEq,pendingParam;private long pendingFadeIn,pendingFadeOut;private TextView loopLabel,loopToggle,meterText;private ProgressBar meterBar;private SpectrumController spectrum;private DropdownField rangeScope;private CheckBox normalizeBox;private long pendingRangeStart,pendingRangeEnd;private boolean pendingNormalize,pendingLimiter,syncMaster;private int pendingCompressor;private DropdownField compressorField;private CheckBox limiterBox;private TextView masterButton;private DropdownField presetField;private EffectPresetLibrary presetLibrary;private List<EffectPresetLibrary.Entry> visiblePresets=Collections.emptyList();private final List<SeekBar> paramSliders=new ArrayList<>();private final List<TextView> paramValues=new ArrayList<>();
     private final List<WaveformView> waves=new ArrayList<>();private final List<SeekBar> levels=new ArrayList<>(),effectSliders=new ArrayList<>();private final List<TextView> effectValues=new ArrayList<>();
     private static final long[] FADE_FRAMES={0,22050,44100,88200,220500};private static final String[] FADE_LABELS={"Выключено","0,5 с","1 с","2 с","5 с"};
     private final List<TextView> values=new ArrayList<>(),mutes=new ArrayList<>(),solos=new ArrayList<>();
@@ -20,7 +20,7 @@ public final class MixerActivity extends BaseUiActivity {
     private final Handler handler=new Handler(Looper.getMainLooper());private boolean dragging;
     private final Runnable savePreset=()->{if(result!=null)state.persistFor(result.id);};
     private void saveSoon(){handler.removeCallbacks(savePreset);handler.postDelayed(savePreset,350);}
-    private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,150);}};
+    private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,state.playbackSnapshot().playing?150:350);}};
     @Override public void onCreate(Bundle b){
         super.onCreate(b);result=new JobStore(this).result();LinearLayout root=root();header(root,"Микшер","‹ Главная",()->{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));finish();});
         if(result==null){root.addView(label("Нет готовых дорожек",17,muted,false));return;}
@@ -46,6 +46,13 @@ public final class MixerActivity extends BaseUiActivity {
         play.setOnClickListener(v->toggle());back.setOnClickListener(v->jump(-10));forward.setOnClickListener(v->jump(10));
         spacer(transport,8);LinearLayout meterRow=row();meterText=label("Пик: —",13,muted,false);meterRow.addView(meterText,new LinearLayout.LayoutParams(0,-2,1));TextView resetMeter=UiMenus.action(this,"Сброс",false,false);meterRow.addView(resetMeter);transport.addView(meterRow);resetMeter.setOnClickListener(v->{state.clearMeter();refresh();});
         meterBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meterBar.setMax(60);meterBar.setContentDescription("Пиковый уровень после мастер-эффектов, до ограничения PCM16");transport.addView(meterBar,new LinearLayout.LayoutParams(-1,dp(10)));
+        TextView spectrumToggle=UiMenus.action(this,"Спектр  ›",false,false);transport.addView(spectrumToggle);
+        LinearLayout spectrumPanel=column();spectrumPanel.setVisibility(View.GONE);transport.addView(spectrumPanel);
+        SpectrumView spectrumView=new SpectrumView(this);spectrumPanel.addView(spectrumView,new LinearLayout.LayoutParams(-1,dp(150)));
+        spectrumPanel.addView(label("40 Гц – 20 кГц · уровень по частотам, dBFS",12,muted,false));
+        spectrum=new SpectrumController(this,result.id,spectrumView);
+        spectrumToggle.setOnClickListener(v->{boolean open=spectrumPanel.getVisibility()!=View.VISIBLE;spectrumPanel.setVisibility(open?View.VISIBLE:View.GONE);spectrumToggle.setText(open?"Спектр  ⌄":"Спектр  ›");spectrum.expanded(open);});
+
         spacer(transport,8);LinearLayout loopRow=row();TextView a=UiMenus.action(this,"Начало",false,false),z=UiMenus.action(this,"Конец",false,false);loopToggle=UiMenus.action(this,"Повтор",false,false);
         for(TextView v:new TextView[]{a,z,loopToggle}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1);lp.leftMargin=dp(3);lp.rightMargin=dp(3);loopRow.addView(v,lp);}transport.addView(loopRow);
         loopLabel=label("",12,muted,false);transport.addView(loopLabel);
@@ -184,7 +191,9 @@ public final class MixerActivity extends BaseUiActivity {
         if(referenceWave!=null&&!dragging)referenceWave.update(progress,s.original);
         for(int i=0;i<waves.size();i++){if(!dragging)waves.get(i).update(progress,!s.original&&effective[i]>0);highlight(mutes.get(i),s.mute[i]);highlight(solos.get(i),s.solo[i]);int n=Math.round(s.volumes[i]*100);if(levels.get(i).getProgress()!=n)levels.get(i).setProgress(n);values.get(i).setText(n+"%");}
     }
+    @Override protected void onResume(){super.onResume();if(spectrum!=null)spectrum.resumed(true);}
+    @Override protected void onPause(){if(spectrum!=null)spectrum.resumed(false);super.onPause();}
     @Override protected void onStart(){super.onStart();handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onStop(){handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);savePreset.run();super.onStop();}
-    @Override protected void onDestroy(){handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);if(format!=null)format.dismiss();if(rangeScope!=null)rangeScope.dismiss();if(compressorField!=null)compressorField.dismiss();if(presetField!=null)presetField.dismiss();if(fadeInField!=null)fadeInField.dismiss();if(fadeOutField!=null)fadeOutField.dismiss();waveWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){if(spectrum!=null)spectrum.close();handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);if(format!=null)format.dismiss();if(rangeScope!=null)rangeScope.dismiss();if(compressorField!=null)compressorField.dismiss();if(presetField!=null)presetField.dismiss();if(fadeInField!=null)fadeInField.dismiss();if(fadeOutField!=null)fadeOutField.dismiss();waveWorker.shutdownNow();super.onDestroy();}
 }

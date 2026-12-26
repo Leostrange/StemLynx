@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 24)
+
+- 120 JVM tests passed (7 new): correct tone/log band and calibrated amplitude, antiphase stereo and single-channel power, silence/reset, newest ring-buffer window, inactive/wrong owner/revision, partial writes and seek reset, immutable playback DSP cache invalidation.
+- Spectrum uses 4096-frame Hann-window stereo FFT with 32 log bands; amplitude-bin peak, not acoustic or true-peak measurement. PCM tap captures accepted AudioTrack samples only, not hardware-played position; short buffering delay is possible.
+- UI controller captures only when resumed, expanded, sufficiently visible, and playing. FFT background worker has at most one task in flight. Normal polling interval 83 ms; constrained 167 ms. Device lifecycle/CPU/RAM/power effects not physically benchmarked.
+- Cached DSP configuration reused across transport-only updates. Previous playback, export and model separation tests remain passing. Signed with previous certificate, v2/v3 and 16 KiB alignment verified. Build 24 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 23)
 
 - 113 JVM tests passed (8 new): neutral parametric bypass, bell frequency/Q gain and cut, exact crop with filter history, invalid frequency/Q, v4/v3 migration, library round trip and layout matching plus unchanged transport/gain/mute, duplicate/corrupt handling. Earlier legacy preset tests adapted to the v4 record.
