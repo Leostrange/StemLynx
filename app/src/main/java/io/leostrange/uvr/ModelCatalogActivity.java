@@ -21,8 +21,8 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private final AtomicBoolean stop=new AtomicBoolean();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<Button> controls=new ArrayList<>();
-    private LinearLayout list,taskPanel,operationCard;private TextView memory,status,taskStatus,demucsMemory;private ProgressBar taskProgress;
-    private Button abort,demucsSelect;private boolean busy;
+    private LinearLayout list,taskPanel,operationCard;private TextView memory,status,taskStatus,demucsMemory,splitMemory;private ProgressBar taskProgress;
+    private Button abort,demucsSelect,splitSelect;private boolean busy;
     private List<ModelStore.Entry> entries=new ArrayList<>();
     private final Runnable tick=new Runnable(){public void run(){refreshLocks();handler.postDelayed(this,1200);}};
     @Override public void onCreate(Bundle b){
@@ -40,15 +40,17 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private boolean processing(){return jobs.state().busy()||SeparationService.activeId!=null;}
     private boolean editable(){return !busy&&!processing()&&store!=null;}
     private boolean enoughRam(){return ModelRequirements.demucsAvailable(RunDiagnostics.memory(this).availMem);}
+    private boolean enoughSplitRam(){return ModelRequirements.splitDemucsAvailable(RunDiagnostics.memory(this).availMem);}
     private String size(long bytes){return String.format(Locale.ROOT,"%.1f МБ",bytes/1e6);}
     private ModelStore.Entry entry(String id){for(ModelStore.Entry e:entries)if(e.id.equals(id))return e;return null;}
     private void refreshLocks(){
         boolean processing=processing(),edit=editable();
         memory.setText("ОЗУ: "+RunDiagnostics.memoryText(this)+"\nСвободное место: "+String.format(Locale.ROOT,"%.1f ГиБ",getFilesDir().getUsableSpace()/1073741824d));
         if(processing)status.setText("Разделение выполняется — изменения временно недоступны.");
-        else if(!busy)status.setText("Установлено моделей: "+(entries.size()+(DemucsModel.installed(this)?1:0)));
+        else if(!busy)status.setText("Установлено моделей: "+(entries.size()+(DemucsModel.installed(this)?1:0)+(SplitDemucsModel.installed(this)?1:0)));
         for(Button b:controls)enabled(b,edit);
-        if(demucsMemory!=null){boolean ok=enoughRam();demucsMemory.setText(ok?"Проверка ОЗУ пройдена. Работа всё ещё экспериментальная.":"Недостаточно доступной ОЗУ для HTDemucs. Используйте набор Kuielab B.");demucsMemory.setTextColor(ok?accent:WARN);if(demucsSelect!=null){enabled(demucsSelect,edit&&ok);demucsSelect.setText(ok?"Выбрать HTDemucs":"Требуется больше ОЗУ");}}
+        if(demucsMemory!=null){boolean ok=enoughRam();demucsMemory.setText(ok?"Проверка ОЗУ пройдена. Работа всё ещё экспериментальная.":"Недостаточно доступной ОЗУ для HTDemucs. Используйте HTDemucs Lite или Kuielab B.");demucsMemory.setTextColor(ok?accent:WARN);if(demucsSelect!=null){enabled(demucsSelect,edit&&ok);demucsSelect.setText(ok?"Выбрать HTDemucs":"Требуется больше ОЗУ");}}
+        if(splitMemory!=null){boolean ok=enoughSplitRam();splitMemory.setText(ok?"Проверка ОЗУ пройдена. Android ещё требует тестирования.":"Недостаточно доступной ОЗУ для HTDemucs Lite.");splitMemory.setTextColor(ok?accent:WARN);if(splitSelect!=null){enabled(splitSelect,edit&&ok);splitSelect.setText(ok?"Выбрать HTDemucs Lite":"Требуется больше ОЗУ");}}
     }
     private void section(String text){spacer(list,18);list.addView(label(text,19,fg,true));spacer(list,4);}
     private LinearLayout item(String name,String description,String details,String requirements,String state,boolean selected){
@@ -59,14 +61,21 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         Button b=button(label,primary);c.addView(b);b.setOnClickListener(v->{if(editable()){operationCard=c;onClick.run();}});controls.add(b);return b;
     }
     private void render(){
-        if(store==null)return;entries=store.list();list.removeAllViews();operationCard=null;controls.clear();demucsMemory=null;demucsSelect=null;
+        if(store==null)return;entries=store.list();list.removeAllViews();operationCard=null;controls.clear();demucsMemory=null;demucsSelect=null;splitMemory=null;splitSelect=null;
         ModelStore.Entry selected=AppSettings.selected(entries,prefs.getString("selectedModel",""));
         section("Четыре дорожки");
         int have=0;long pending=0;for(int i=0;i<3;i++){ModelCatalog.Item it=ModelCatalog.ITEMS[AppSettings.KIT_ITEMS[i]];if(entry(it.modelHash)!=null)have++;else pending+=it.size;}
         boolean kitReady=have==3,kitSelected=kitReady&&AppSettings.mode(prefs)==1;
-        LinearLayout kit=item("Kuielab B · набор", "Вокал, бас и ударные выделяются тремя моделями последовательно; остальные инструменты рассчитываются как остаток.", "MDX-Net · CPU · "+size(81400000L), "Ограничения: нужны все три компонента. Четыре WAV и временные дорожки. Пик в тесте ≈ 0,69 ГиБ. Минимум Android не измерен. Рекомендуется вместо HTDemucs при ограниченной ОЗУ.",kitSelected?"Выбран":kitReady?"Установлен":"Установлено "+have+" из 3",kitSelected);
+        LinearLayout kit=item("Kuielab B · набор", "Вокал, бас и ударные выделяются тремя моделями последовательно; остальные инструменты рассчитываются как остаток.", "MDX-Net · CPU · "+size(81400000L), "Ограничения: нужны все три компонента. Четыре WAV и временные дорожки. Пик в тесте ≈ 0,69 ГиБ. Минимум Android не измерен. Подходит для ограниченной ОЗУ.",kitSelected?"Выбран":kitReady?"Установлен":"Установлено "+have+" из 3",kitSelected);
         if(kitReady){if(!kitSelected)action(kit,"Выбрать набор",true,()->selectMode(1));}
         else {final long missing=pending;action(kit,"Скачать недостающие · "+size(missing),true,()->confirmKit(missing));}
+        boolean liteInstalled=SplitDemucsModel.installed(this),liteSelected=liteInstalled&&AppSettings.mode(prefs)==3;
+        int liteParts=SplitDemucsModel.installedParts(this);long liteMissing=SplitDemucsModel.missing(this);
+        LinearLayout lite=item("HTDemucs Lite", "Те же четыре источника HTDemucs: ударные, бас, прочие инструменты и вокал. Девять ONNX-графов обрабатываются последовательно; FP16 активации могут изменить результат; экспорт killameep / StemSplitio.", "ONNX · CPU · "+size(SplitDemucsModel.SIZE), "Ограничения: все 9 частей, предварительно 2 ГиБ доступной ОЗУ; до 4 потоков. Пик настольного теста ≈ 0,90 ГиБ (3 фрагмента). Android ещё не проверен.",liteSelected?"Выбран":liteInstalled?"Установлен":"Установлено "+liteParts+" из 9",liteSelected);
+        splitMemory=label("",13,WARN,true);lite.addView(splitMemory);
+        if(liteInstalled){if(!liteSelected)splitSelect=action(lite,"Выбрать HTDemucs Lite",true,()->{if(enoughSplitRam())selectMode(3);});}
+        else action(lite,"Скачать недостающие · "+size(liteMissing),true,()->UiMenus.confirm(this,"Скачать HTDemucs Lite?",size(liteMissing)+". Части скачиваются по очереди; установленные проверяются.","Скачать",false,()->begin("HTDemucs Lite",liteMissing,()->SplitDemucsModel.download(this,stop,this::progress)),null,null));
+        if(liteParts>0)action(lite,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs Lite?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(!SplitDemucsModel.remove(this))toast("Не удалось удалить все части");render();}},null,null));
         boolean dInstalled=DemucsModel.installed(this),dSelected=dInstalled&&AppSettings.mode(prefs)==2;
         LinearLayout d=item("HTDemucs", "Одновременное разделение на ударные, бас, прочие инструменты и вокал (гибридный трансформер).", "ONNX · FP16 веса · CPU · "+size(DemucsModel.SIZE), "Ограничения: не менее 4 ГиБ доступной ОЗУ перед стартом, до 4 потоков CPU. Пик в тесте ≈ 4,56 ГиБ. Не гарантируется работа даже при прохождении проверки.",dSelected?"Выбран":dInstalled?"Установлен":"Не установлен",dSelected);
         demucsMemory=label("",13,WARN,true);d.addView(demucsMemory);

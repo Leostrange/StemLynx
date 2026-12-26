@@ -68,20 +68,20 @@ public final class SeparationService extends Service {
         JobStore.Result previous=jobs.result();
         try{
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
-            boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false);
+            boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false),splitDemucs=demucs&&request.getBooleanExtra("splitDemucs",false);
             int requestedThreads=request.getIntExtra("threads",0);
             int threads=CpuProfile.choose(requestedThreads,Runtime.getRuntime().availableProcessors(),RunDiagnostics.memory(this).availMem,demucs);
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
-            trace=new RunDiagnostics(this,demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(threads,4):threads,quality.name());
+            trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(threads,4):threads,quality.name());
             final RunDiagnostics log=trace;
             log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" effective="+threads,true);
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
             ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
             if(demucs){
-                if(!DemucsModel.installed(this))throw new IOException("HTDemucs не установлен");
-                DemucsModel.verify(DemucsModel.file(this));
-                checkDemucsMemory();
+                if(splitDemucs){if(!SplitDemucsModel.installed(this))throw new IOException("HTDemucs Lite не установлен");SplitDemucsModel.verify(SplitDemucsModel.folder(this),stop);}
+                else{if(!DemucsModel.installed(this))throw new IOException("HTDemucs не установлен");DemucsModel.verify(DemucsModel.file(this));}
+                checkDemucsMemory(splitDemucs);
             }else if(four){kit=AppSettings.kit(entries);for(ModelStore.Entry e:kit)if(e==null)throw new IOException("Не установлен полный набор четырёх дорожек");}
             else{
                 String requested=request.getStringExtra("model");
@@ -95,17 +95,19 @@ public final class SeparationService extends Service {
             if(samples>0xffffffd0L/4)throw new IOException("Аудиофайл слишком длинный для WAV");
             long required=ModelRequirements.outputBytes(samples,out.length,four&&!demucs);
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
-            if(demucs)checkDemucsMemory();
+            if(demucs)checkDemucsMemory(splitDemucs);
             Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);progress(id,v,s);}};
             String[] stems;
             if(demucs){
-                DemucsSeparator.run(DemucsModel.file(this),pcm,samples,out,threads,quality,stop,callback);stems=DemucsSeparator.STEMS.clone();
+                if(splitDemucs)SplitDemucsSeparator.run(SplitDemucsModel.folder(this),pcm,samples,out,threads,quality,stop,callback);else DemucsSeparator.run(DemucsModel.file(this),pcm,samples,out,threads,quality,stop,callback);stems=DemucsSeparator.STEMS.clone();
             }else if(four){
                 File[] paths=new File[3];ModelConfig[] configs=new ModelConfig[3];
                 for(int i=0;i<3;i++){paths[i]=kit[i].file;configs[i]=kit[i].config;}
                 MultiSeparator.run(paths,configs,pcm,samples,out,dir,threads,quality,stop,callback);stems=MultiSeparator.STEMS.clone();
             }else{
-                Separator.run(chosen.file,chosen.config,pcm,samples,out[0],out[1],threads,quality,stop,callback);
+                ResidualCleanup.Mode cleanup=ResidualCleanup.effective(ResidualCleanup.Mode.at(request.getIntExtra("cleanup",0)),chosen.config.stem);
+                log.event("residual_cleanup="+cleanup.name(),true);
+                Separator.run(chosen.file,chosen.config,pcm,samples,out[0],out[1],threads,quality,cleanup,stop,callback);
                 stems=new String[]{chosen.config.stem,chosen.config.other()};
             }
             AudioDecode.check(stop);
@@ -127,9 +129,9 @@ public final class SeparationService extends Service {
             main.post(()->finishService(id,ok,text));
         }
     }
-    private void checkDemucsMemory()throws IOException{
+    private void checkDemucsMemory(boolean split)throws IOException{
         ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);
-        if(!ModelRequirements.demucsAvailable(m.availMem))throw new IOException("HTDemucs: требуется 4 ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
+        if(!(split?ModelRequirements.splitDemucsAvailable(m.availMem):ModelRequirements.demucsAvailable(m.availMem)))throw new IOException((split?"HTDemucs Lite: требуется 2":"HTDemucs: требуется 4")+" ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
     }
     private String message(Throwable e){return e.getMessage()!=null?e.getMessage():e.getClass().getSimpleName();}
     private void progress(String id,int p,String text){

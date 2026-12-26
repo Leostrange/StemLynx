@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class MainActivity extends BaseUiActivity {
     private static final int AUDIO=11,FOLDER=13,NOTIFICATIONS=14;
     private SharedPreferences prefs;private JobStore jobs;private Uri audio;
-    private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,demucs,ready,exportBusy;
+    private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,demucs,splitDemucs,ready,exportBusy;
     private JobStore.Result result;private String shownResultId;private boolean[] exportSelection;
     private TextView audioLabel,summary,status,percentage,resultTitle;private Button pick,start,cancel,save,configure,mixer;
     private ProgressBar progress;private LinearLayout resultCard,trackList,jobPanel;
@@ -62,17 +62,17 @@ public final class MainActivity extends BaseUiActivity {
     private void updateDemucsAvailability(){
         if(!demucs)return;
         android.app.ActivityManager.MemoryInfo m=RunDiagnostics.memory(this);
-        boolean installed=DemucsModel.installed(this);ready=installed&&ModelRequirements.demucsAvailable(m.availMem);
-        summary.setText(demucsSummary+"\n"+(installed?(ready?"":"Недостаточно ОЗУ · ")+String.format(java.util.Locale.ROOT,"%.1f / 4 ГиБ доступно",m.availMem/1073741824d):"Модель не установлена"));
+        boolean installed=splitDemucs?SplitDemucsModel.installed(this):DemucsModel.installed(this);ready=installed&&(splitDemucs?ModelRequirements.splitDemucsAvailable(m.availMem):ModelRequirements.demucsAvailable(m.availMem));
+        summary.setText(demucsSummary+"\n"+(installed?(ready?"":"Недостаточно ОЗУ · ")+String.format(java.util.Locale.ROOT,"%.1f / %d ГиБ доступно",m.availMem/1073741824d,splitDemucs?2:4):"Модель не установлена"));
         lastMemoryRefresh=android.os.SystemClock.elapsedRealtime();
     }
     private void loadSettings(){
         try{
             ModelStore store=new ModelStore(this,prefs);store.migrate();entries=store.list();
             selectedModel=AppSettings.selected(entries,prefs.getString("selectedModel",""));
-            four=AppSettings.mode(prefs)==1;demucs=AppSettings.mode(prefs)==2;ready=demucs?DemucsModel.installed(this):four?AppSettings.kitReady(entries):selectedModel!=null;
-            String name=demucs?"4 дорожки · HTDemucs (эксперимент)":four?"4 дорожки · Kuielab B":selectedModel==null?"2 дорожки · модель не выбрана":"2 дорожки · "+selectedModel.name.replaceFirst("\\.onnx$","");
-            summary.setText(name+"\n"+(demucs?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY)[AppSettings.quality(prefs)]);
+            four=AppSettings.mode(prefs)==1;splitDemucs=AppSettings.mode(prefs)==3;demucs=AppSettings.mode(prefs)>=2;ready=demucs?(splitDemucs?SplitDemucsModel.installed(this):DemucsModel.installed(this)):four?AppSettings.kitReady(entries):selectedModel!=null;
+            String name=splitDemucs?"4 дорожки · HTDemucs Lite (эксперимент)":demucs?"4 дорожки · HTDemucs (эксперимент)":four?"4 дорожки · Kuielab B":selectedModel==null?"2 дорожки · модель не выбрана":"2 дорожки · "+selectedModel.name.replaceFirst("\\.onnx$","");
+            summary.setText(name+"\n"+(demucs?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY)[AppSettings.quality(prefs)]+(!four&&!demucs&&selectedModel!=null&&ResidualCleanup.supports(selectedModel.config.stem)&&AppSettings.cleanup(prefs)>0?"\nОчистка вокала: "+AppSettings.CLEANUP[AppSettings.cleanup(prefs)]:""));
             if(demucs){demucsSummary=summary.getText().toString();updateDemucsAvailability();}
             configure.setText("Открыть каталог моделей");
         }catch(Exception e){ready=false;summary.setText("Модели недоступны: "+e.getMessage());}
@@ -129,9 +129,9 @@ public final class MainActivity extends BaseUiActivity {
         stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
         String title=prefs.getString("audioName",name(audio)),id=jobs.begin(title);if(id==null)return;
         Intent i=new Intent(this,SeparationService.class).setAction(SeparationService.START).setData(audio).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .putExtra("job",id).putExtra("source",title).putExtra("four",four).putExtra("demucs",demucs)
+            .putExtra("job",id).putExtra("source",title).putExtra("four",four).putExtra("demucs",demucs).putExtra("splitDemucs",splitDemucs)
             .putExtra("model",selectedModel==null?"":selectedModel.id)
-            .putExtra("quality",AppSettings.quality(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs));
+            .putExtra("quality",AppSettings.quality(prefs)).putExtra("cleanup",AppSettings.cleanup(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs));
         try{startForegroundService(i);}catch(Exception e){jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить обработку: "+e.getMessage());}
         syncJob();
     }

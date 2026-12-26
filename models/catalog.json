@@ -146,5 +146,97 @@
     "kit_peak_rss_kib": 725288,
     "htdemucs_basic_peak_rss_kib": 4782640,
     "note": "Observed whole process RSS, not Android minimum. MDX and kit build 12; HTDemucs one 7.8 s window, build 11."
+  },
+  "htdemucs_lite": {
+    "name": "HTDemucs Lite (experiment)",
+    "source": "killameep/htdemucs-onnx-fp16-split",
+    "revision": "d4d0bd9ccbf88a5b730646660b4e84242071cdd4",
+    "base_model": "StemSplitio/htdemucs-onnx",
+    "license_reported_by_source": "MIT",
+    "size": 173016343,
+    "parts": [
+      {
+        "file": "part0.onnx",
+        "size": 44613760,
+        "sha256": "b410740122eb5d23c2edb9e5b06a62950bfab96b1478d9fcdda30b4686c59318",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part0.onnx",
+        "mirror_asset": "htdemucs-lite-part0.onnx"
+      },
+      {
+        "file": "part1.onnx",
+        "size": 17720413,
+        "sha256": "52c1d3c2695a40fbd25b6a96c077e60c55b0a5fac81fd6c2281da39454b0e41f",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part1.onnx",
+        "mirror_asset": "htdemucs-lite-part1.onnx"
+      },
+      {
+        "file": "part2.onnx",
+        "size": 8068481,
+        "sha256": "50ffc9f5404b0c958f9469f018af0b4a59d73e87aa9692d7cb7bcd606b5fdb58",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part2.onnx",
+        "mirror_asset": "htdemucs-lite-part2.onnx"
+      },
+      {
+        "file": "part3.onnx",
+        "size": 15821252,
+        "sha256": "1dc0b81fa09e9b2b25dbe2b8ae34f3538f4a3a6f9e54ccda5a90e0f06faff9fa",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part3.onnx",
+        "mirror_asset": "htdemucs-lite-part3.onnx"
+      },
+      {
+        "file": "part4.onnx",
+        "size": 29948654,
+        "sha256": "b2cf9ba16bbe78eae3991b2cd269de7543bcca1fc4e4743ccdc96d6c4781c621",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part4.onnx",
+        "mirror_asset": "htdemucs-lite-part4.onnx"
+      },
+      {
+        "file": "part5.onnx",
+        "size": 2417393,
+        "sha256": "f1ee1b1a092002bb9280b331b6bb0d5e79a1c80be0f1e35a696264777aa0ad52",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part5.onnx",
+        "mirror_asset": "htdemucs-lite-part5.onnx"
+      },
+      {
+        "file": "part6.onnx",
+        "size": 19577391,
+        "sha256": "21b51e19e6d16060d3901f2b154a510953c06a2a5b1b51a3f028a96ba363f876",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part6.onnx",
+        "mirror_asset": "htdemucs-lite-part6.onnx"
+      },
+      {
+        "file": "part7.onnx",
+        "size": 552133,
+        "sha256": "ce0f625f19337f4ef5a9bdb5f09b65de5e83570aaab8a02465885992f22a87ab",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part7.onnx",
+        "mirror_asset": "htdemucs-lite-part7.onnx"
+      },
+      {
+        "file": "part8.onnx",
+        "size": 34296866,
+        "sha256": "2170192bca9998b4613cb009e54769cbcb285a49262b613551629f5f12d1bf88",
+        "source_url": "https://huggingface.co/killameep/htdemucs-onnx-fp16-split/resolve/d4d0bd9ccbf88a5b730646660b4e84242071cdd4/part8.onnx",
+        "mirror_asset": "htdemucs-lite-part8.onnx"
+      }
+    ],
+    "mirror_status": "not_published_license_unverified",
+    "input_shape": [
+      1,
+      2,
+      343980
+    ],
+    "output_shape": [
+      1,
+      4,
+      2,
+      343980
+    ],
+    "preflight_available_ram_bytes": 2147483648,
+    "preliminary_single_window_peak_rss_kib": 786676,
+    "desktop_multiwindow_peak_rss_kib": 940588,
+    "desktop_multiwindow_frames": 529200,
+    "desktop_multiwindow_quality": "HIGH",
+    "desktop_multiwindow_threads": 2,
+    "desktop_multiwindow_window_count": 3
   }
 }

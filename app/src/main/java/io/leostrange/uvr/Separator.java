@@ -18,14 +18,22 @@ final class Separator {
         run(model,cfg,pcm,length,primary,residual,threads,Quality.BALANCED,stop,progress);
     }
     static void run(File model,ModelConfig cfg,File pcm,long length,File primary,File residual,int threads,Quality quality,AtomicBoolean stop,Progress progress)throws Exception{
+        run(model,cfg,pcm,length,primary,residual,threads,quality,ResidualCleanup.Mode.OFF,stop,progress);
+    }
+    static void run(File model,ModelConfig cfg,File pcm,long length,File primary,File residual,int threads,Quality quality,ResidualCleanup.Mode cleanup,AtomicBoolean stop,Progress progress)throws Exception{
         try(Wav a=new Wav(primary);Wav b=new Wav(residual)){
-            runToSink(model,cfg,pcm,length,threads,quality,stop,progress,(l,r,ml,mr)->{a.add(l,r);b.add(ml-l,mr-r);});
+            runToSink(model,cfg,pcm,length,threads,quality,cleanup,stop,progress,(l,r,ml,mr)->{a.add(l,r);b.add(ml-l,mr-r);});
         }
         progress.update(100,"Готово");
     }
     interface Sink {void add(float l,float r,float mixL,float mixR)throws IOException;}
     static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,AtomicBoolean stop,Progress progress,Sink sink)throws Exception{
+        runToSink(model,cfg,pcm,length,threads,quality,ResidualCleanup.Mode.OFF,stop,progress,sink);
+    }
+    static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,ResidualCleanup.Mode requested,AtomicBoolean stop,Progress progress,Sink sink)throws Exception{
         if(length<=0||pcm.length()!=length*8L)throw new IOException("Некорректная длина PCM");
+        ResidualCleanup.Mode cleanup=ResidualCleanup.effective(requested,cfg.stem);
+        boolean vocals="Vocals".equalsIgnoreCase(cfg.stem);
         Spectral dsp=new Spectral(cfg.fft,cfg.freq,cfg.frames);
         int chunk=dsp.chunk,step=quality.step(chunk);
         MdxWindows windows=new MdxWindows(chunk,step,length);
@@ -45,6 +53,7 @@ final class Separator {
                 checkShape(session.getInputInfo().get(inputName).getInfo(),shape);
                 checkShape(session.getOutputInfo().get(outputName).getInfo(),shape);
                 float[][] sum=new float[2][chunk],mix=new float[2][chunk],stem=new float[2][chunk];
+                float[][] correction=cleanup==ResidualCleanup.Mode.OFF?null:new float[2][chunk];
                 float[] weights=new float[chunk],window=new float[chunk];
                 for(int i=0;i<chunk;i++)window[i]=MdxWindows.weight(i,chunk);
                 byte[] bytes=new byte[chunk*8];
@@ -71,15 +80,19 @@ final class Separator {
                         dsp.forward(mix,true,spectrum);
                         AudioDecode.check(stop);
                         progress.update(10+(int)(89*index/windows.count),"MDX-Net · фрагмент "+(index+1)+" / "+windows.count);
-                        try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
-                        if(quality.denoise){
-                            AudioDecode.check(stop);
-                            for(int i=0;i<values;i++){first[i]=prediction.get(i);spectrum.put(i,-spectrum.get(i));}
-                            try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
-                            for(int i=0;i<values;i++)prediction.put(i,(first[i]-prediction.get(i))*.5f);
-                        }
+                        infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop);
                         AudioDecode.check(stop);
                         dsp.inverse(prediction,stem);
+                        if(correction!=null&&ResidualCleanup.prepare(mix,stem,correction,(int)(from-start),(int)(to-start),cfg.compensation,vocals)){
+                            AudioDecode.check(stop);
+                            progress.update(10+(int)(89*(index+.5)/windows.count),"Очистка инструментала · "+(index+1)+" / "+windows.count);
+                            dsp.forward(correction,true,spectrum);
+                            AudioDecode.check(stop);
+                            infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop);
+                            AudioDecode.check(stop);
+                            dsp.inverse(prediction,correction);
+                            ResidualCleanup.apply(stem,correction,cleanup.strength,vocals);
+                        }
                         for(int i=0;i<chunk;i++){
                             float w=window[i];weights[i]+=w;
                             for(int c=0;c<2;c++)sum[c][i]+=stem[c][i]*w;
@@ -99,6 +112,16 @@ final class Separator {
                     if(written!=length)throw new IOException("Неполная дорожка MDX");
                 }
             }
+        }
+    }
+    private static void infer(OrtSession session,Map<String,OnnxTensor> inputs,Map<String,OnnxTensor> outputs,OrtSession.RunOptions runOptions,
+                              FloatBuffer spectrum,FloatBuffer prediction,float[] first,AtomicBoolean stop)throws Exception{
+        try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
+        if(first!=null){
+            AudioDecode.check(stop);
+            for(int i=0;i<first.length;i++){first[i]=prediction.get(i);spectrum.put(i,-spectrum.get(i));}
+            try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
+            for(int i=0;i<first.length;i++)prediction.put(i,(first[i]-prediction.get(i))*.5f);
         }
     }
     static FloatBuffer direct(int values){return ByteBuffer.allocateDirect(values*4).order(ByteOrder.nativeOrder()).asFloatBuffer();}

@@ -2,7 +2,9 @@ package io.leostrange.uvr;
 /** Shared preflight policy: free RAM is distinct from weight file size. */
 final class ModelRequirements {
     static final long DEMUCS_MIN_AVAILABLE=4L*1024*1024*1024;
+    static final long SPLIT_DEMUCS_MIN_AVAILABLE=2L*1024*1024*1024;
     static boolean demucsAvailable(long available){return available>=DEMUCS_MIN_AVAILABLE;}
+    static boolean splitDemucsAvailable(long available){return available>=SPLIT_DEMUCS_MIN_AVAILABLE;}
     // Desktop Linux x86_64, ORT 1.20, FAST, 2 CPU threads; peak RSS, not an Android minimum.
     static int referencePeakKiB(String id){
         switch(id){

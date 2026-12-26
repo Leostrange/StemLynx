@@ -8,7 +8,7 @@ import java.util.*;
 
 public final class SettingsActivity extends BaseUiActivity {
     private SharedPreferences prefs;private JobStore jobs;
-    private DropdownField mode,quality,threads;private TextView modelInfo,lockInfo,qualityInfo;private Button catalog;
+    private DropdownField mode,quality,threads,cleanup;private TextView modelInfo,lockInfo,qualityInfo,cleanupInfo;private Button catalog;private LinearLayout cleanupPanel;private boolean cleanupSupported;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,800);}};
     @Override public void onCreate(Bundle b){
@@ -21,6 +21,10 @@ public final class SettingsActivity extends BaseUiActivity {
         spacer(engine,10);engine.addView(label("Качество",14,muted,false));quality=new DropdownField(this);quality.setItems(AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));engine.addView(quality);
         quality.setOnSelectionChanged(i->prefs.edit().putInt("quality",i).apply());
         qualityInfo=label("",12,muted,false);engine.addView(qualityInfo);updateQuality();spacer(engine,8);
+        cleanupPanel=column();cleanupPanel.addView(label("Очистка остаточного вокала",14,muted,false));
+        cleanup=new DropdownField(this);cleanup.setItems(AppSettings.CLEANUP);cleanup.setSelection(AppSettings.cleanup(prefs));cleanupPanel.addView(cleanup);
+        cleanup.setOnSelectionChanged(i->prefs.edit().putInt("cleanup",i).apply());
+        cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции, не обещанный процент удаления голоса. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);spacer(engine,8);
         engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
         threads.setOnSelectionChanged(i->prefs.edit().putInt("threadIndex",i).apply());
         engine.addView(label("Автоматически: 1–4 потока в зависимости от доступной ОЗУ и CPU. Ручной выбор сохраняется.",12,muted,false));
@@ -37,18 +41,22 @@ public final class SettingsActivity extends BaseUiActivity {
     private void refresh(){
         boolean processing=jobs.state().busy()||SeparationService.activeId!=null;
         lockInfo.setVisibility(processing?View.VISIBLE:View.GONE);lockInfo.setText(processing?"Идёт разделение. Изменения моделей доступны после завершения.":"");
-        mode.setEnabled(!processing);quality.setEnabled(!processing);threads.setEnabled(!processing);
+        mode.setEnabled(!processing);quality.setEnabled(!processing);threads.setEnabled(!processing);cleanup.setEnabled(!processing&&cleanupSupported);
     }
     private void refreshModel(){
         try{
             ModelStore store=new ModelStore(this,prefs);store.migrate();List<ModelStore.Entry> entries=store.list();
             int m=AppSettings.mode(prefs);ModelStore.Entry chosen=AppSettings.selected(entries,prefs.getString("selectedModel",""));
-            String selected=m==2?(DemucsModel.installed(this)?"HTDemucs установлен":"HTDemucs не установлен"):m==1?(AppSettings.kitReady(entries)?"Набор Kuielab B установлен":"Набор Kuielab B не установлен"):chosen==null?"Модель не выбрана":chosen.name.replaceFirst("\\.onnx$","");
-            modelInfo.setText(selected+"\nУстановлено моделей: "+(entries.size()+(DemucsModel.installed(this)?1:0)));
-        }catch(Exception e){modelInfo.setText("Модели недоступны");}
+            String selected=m==3?(SplitDemucsModel.installed(this)?"HTDemucs Lite установлен":"HTDemucs Lite не установлен"):m==2?(DemucsModel.installed(this)?"HTDemucs установлен":"HTDemucs не установлен"):m==1?(AppSettings.kitReady(entries)?"Набор Kuielab B установлен":"Набор Kuielab B не установлен"):chosen==null?"Модель не выбрана":chosen.name.replaceFirst("\\.onnx$","");
+            modelInfo.setText(selected+"\nУстановлено моделей: "+(entries.size()+(DemucsModel.installed(this)?1:0)+(SplitDemucsModel.installed(this)?1:0)));
+            cleanupSupported=m==0&&chosen!=null&&ResidualCleanup.supports(chosen.config.stem);
+            cleanupPanel.setVisibility(m==0?View.VISIBLE:View.GONE);
+            cleanup.setSelection(AppSettings.cleanup(prefs));cleanup.setEnabled(cleanupSupported&&!jobs.state().busy()&&SeparationService.activeId==null);
+            cleanupInfo.setText(cleanupSupported?"Повторный анализ инструментала той же моделью. 35/70% — доля коррекции, не обещанный процент удаления голоса. Медленнее; возможно ослабление инструментов.":"Доступна только для моделей вокал / инструментал.");
+        }catch(Exception e){modelInfo.setText("Модели недоступны");cleanupSupported=false;cleanup.setEnabled(false);cleanupPanel.setVisibility(View.GONE);}
     }
     private void updateQuality(){
-        boolean d=AppSettings.mode(prefs)==2;quality.setItems(d?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));
+        boolean d=AppSettings.mode(prefs)>=2;quality.setItems(d?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));
         if(qualityInfo!=null)qualityInfo.setText(d?"HTDemucs: больше перекрытие — плавнее стыки, медленнее обработка. До 4 потоков CPU.":"Максимум использует двойной фазовый анализ и занимает больше времени.");
     }
     private void showDiagnostics(){
@@ -62,5 +70,5 @@ public final class SettingsActivity extends BaseUiActivity {
         Button close=button("Закрыть",false);body.addView(close);close.setOnClickListener(v->dialog.dismiss());dialog.setContentView(body);dialog.show();
         android.view.Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));w.setDimAmount(.22f);w.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32)),Math.min(dp(620),(int)(getResources().getDisplayMetrics().heightPixels*.83f)));}
     }
-    @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
+    @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();if(cleanup!=null)cleanup.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
 }

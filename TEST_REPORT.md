@@ -1,3 +1,13 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 14)
+
+- 44 JVM tests passed (6 new): residual cleanup support/strength/padding/compensation/finite guards, and independent Lite RAM preflight.
+- Real MDX models UVR Main and Inst HQ 3 verified by SHA-256. Synthetic speech-like test signal, 88,200 stereo frames, FAST off/strong and UVR Main HIGH gentle; output length exact, pair reconstruction max 1 PCM LSB. FAST peak RSS UVR Main off 1,336,152 KiB, strong 1,433,448 KiB; Inst HQ 3 off 1,337,204 KiB, strong 1,439,520 KiB. HIGH gentle 1,452,844 KiB. Synthetic voice projection changed only slightly (UVR Main 0.99894→0.99819; Inst HQ 3 1.00554→1.00944). These tests do not establish perceptual improvement. Cleanup remains off by default.
+- Full HTDemucs one CPU thread BASIC_OPT, verified original model: 4,787,312 KiB peak RSS, no meaningful reduction.
+- Nine-part HTDemucs export all SHA-256 hashes matched the pinned upstream. One-window research probe: 786,676 KiB peak RSS, 10.2 s, finite nonzero output. Compared to monolithic export on the same synthetic full-length input: per-stem SNR 26.75, 27.35, 68.06, 38.15 dB; maximum absolute sample error <0.000080. Quiet stems have low reference energy; not a listening-quality measure or bit-identical output.
+- Actual Lite engine (reusable crossing buffers, one session at a time), HIGH, 2 threads, 529,200 input frames, 3 windows: four nonzero WAVs exact length, 34.6 s, peak RSS 940,588 KiB (~0.90 GiB). Native cancellation in initial stage returned OrtException.
+- Desktop Linux x86_64 ONNX Runtime 1.20.0; data is synthetic, not a minimum Android requirement. New experimental preflight is 2 GiB available for Lite, full model stays 4 GiB. Download/FP16 CPU compatibility, background operation and musical quality must be verified on a physical Android device.
+- SDK 35 package, unchanged application ID and previous signing certificate, v2/v3 and 16 KiB alignment verified.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 13)
 
 - 38 JVM tests passed (7 new): exact PCM16 mix across block boundaries, 4 tracks with mute/solo, saturation and silence, cancellation before and during rendering, invalid WAV header, export ownership and stale cancellation.
