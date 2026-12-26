@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 19)
+
+- 80 JVM tests passed (9 new): per-result mixer preset round-trip, bad metadata/gain rejection, per-result isolation and source-switch revision/position, exact synthetic original PCM16 conversion, cancellation/length validation, history search and sort.
+- Optional reference WAV aligned to decoded 44.1 kHz stereo float PCM, quantized to PCM16 with existing WAV writer. Low space or non-cancellation reference write errors do not invalidate separation. A/B uses one AudioTrack and flushes on revision change; actual switch gap/position on a phone not measured.
+- Mixer settings and last saved position stored beside each result; settings saved on debounce, activity stop, source change and playback pause/destroy. No automatic replay. Export always uses mix settings, not the A/B monitor selection.
+- History search and stable ordering, denser sampled waveforms and tap seek. Existing results without retained decoded original cannot compare until reprocessed.
+- No physical Android UI/playback/storage integration or performance test. SDK 35 package signed with previous certificate; v2/v3 and 16 KiB alignment verified. Build 19 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 18)
 
 - 71 JVM tests passed (8 new): metadata round-trip, date ordering, ignoring uncommitted folders, incomplete WAV detection, refusal to commit incomplete results, malformed metadata handling, batch directory rename, deletion isolation/size accounting and ID/frame validation.

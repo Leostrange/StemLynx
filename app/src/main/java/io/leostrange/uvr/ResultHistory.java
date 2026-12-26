@@ -10,9 +10,9 @@ final class ResultHistory {
     static final String METADATA="result.meta";
     static boolean validId(String id){return id!=null&&id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");}
     static final class Entry {
-        final String id,source;final String[] stems;final long frames,created;final boolean complete;
-        Entry(String id,String source,String[] stems,long frames,long created,boolean complete){this.id=id;this.source=source;this.stems=stems.clone();this.frames=frames;this.created=created;this.complete=complete;}
-        long bytes(){return stems.length*(44+frames*4);}
+        final String id,source;final String[] stems;final long frames,created;final boolean complete,reference;
+        Entry(String id,String source,String[] stems,long frames,long created,boolean complete,boolean reference){this.id=id;this.source=source;this.stems=stems.clone();this.frames=frames;this.created=created;this.complete=complete;this.reference=reference;}
+        long bytes(){return (stems.length+(reference?1:0))*(44+frames*4);}
         File[] files(File root){File[] out=new File[stems.length];for(int i=0;i<out.length;i++)out[i]=new File(new File(root,id),"stem"+i+".wav");return out;}
     }
     static boolean validFrames(long frames){return frames>0&&frames<=0xffffffd0L/4;}
@@ -45,7 +45,7 @@ final class ResultHistory {
             if(created<0||!validFrames(frames)||source.isEmpty()||source.length()>4096||(count!=2&&count!=4))return null;
             String[] stems=new String[count];for(int i=0;i<count;i++){stems[i]=in.readUTF();if(stems[i].isEmpty()||stems[i].length()>128||stems[i].contains("|"))return null;}
             if(in.read()!=-1)return null;
-            return new Entry(id,source,stems,frames,created,complete(dir,count,frames));
+            return new Entry(id,source,stems,frames,created,complete(dir,count,frames),ReferenceWave.available(dir,frames)!=null);
         }catch(IOException|RuntimeException e){return null;}
     }
     static List<Entry> list(File root){

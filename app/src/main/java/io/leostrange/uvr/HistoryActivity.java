@@ -12,7 +12,7 @@ import java.util.*;
 
 /** Readable local results, independent of the currently selected audio input. */
 public final class HistoryActivity extends BaseUiActivity {
-    private JobStore jobs;private LinearLayout items;private TextView usage;private int visible=30;private boolean wasBusy;
+    private JobStore jobs;private LinearLayout items;private TextView usage;private int visible=30;private boolean wasBusy;private EditText search;private DropdownField order;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){boolean b=busy();if(b!=wasBusy)render();handler.postDelayed(this,800);}};
     @Override public void onCreate(Bundle state){
@@ -20,7 +20,11 @@ public final class HistoryActivity extends BaseUiActivity {
         LinearLayout root=root();header(root,"История","‹ Назад",this::finish);
         LinearLayout storage=card(root);storage.addView(label("Хранилище результатов",18,fg,true));usage=label("",14,muted,false);storage.addView(usage);
         storage.addView(label("Готовые дорожки хранятся локально. Удаление здесь не затрагивает файлы, экспортированные в другие папки.",13,muted,false));
+        spacer(root,14);search=new EditText(this);search.setSingleLine(true);search.setTextColor(fg);search.setHintTextColor(muted);search.setHint("Поиск по названию");search.setPadding(dp(14),dp(10),dp(14),dp(10));search.setBackground(UiMenus.shape(this,UiMenus.FIELD,14,UiMenus.BORDER));root.addView(search);
+        spacer(root,8);order=new DropdownField(this);order.setItems(HistoryFilter.LABELS);order.setSelection(AppSettings.index(AppSettings.prefs(this),"historyOrder",0,HistoryFilter.LABELS.length));root.addView(order);
         spacer(root,14);items=column();root.addView(items);
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){visible=30;render();}public void afterTextChanged(android.text.Editable e){}});
+        order.setOnSelectionChanged(i->{AppSettings.prefs(this).edit().putInt("historyOrder",i).apply();visible=30;render();});
     }
     @Override protected void onResume(){super.onResume();render();handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onPause(){handler.removeCallbacks(tick);super.onPause();}
@@ -33,12 +37,14 @@ public final class HistoryActivity extends BaseUiActivity {
         try{list=jobs.history();}catch(Exception e){usage.setText("Не удалось прочитать историю: "+e.getMessage());return;}
         usage.setText("Результатов: "+list.size()+" · "+size(jobs.historyBytes())+"\nСвободно: "+size(jobs.availableBytes()));
         if(wasBusy)items.addView(label("Идёт обработка или экспорт. Управление доступно после завершения.",13,accent,false));
-        if(list.isEmpty()){items.addView(label("История пока пуста",18,fg,true));return;}
+        boolean empty=list.isEmpty();list=HistoryFilter.apply(list,search.getText().toString(),order.getSelectedItemPosition());
+        if(list.isEmpty()){items.addView(label(empty?"История пока пуста":"Ничего не найдено",18,fg,true));return;}
         JobStore.Result active=jobs.result();DateFormat date=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT);
         for(int i=0;i<Math.min(visible,list.size());i++){
             ResultHistory.Entry e=list.get(i);LinearLayout card=card(items);
             TextView title=label(e.source,17,fg,true);title.setMaxLines(2);card.addView(title);
             card.addView(label(date.format(new Date(e.created))+" · "+duration(e.frames)+" · "+e.stems.length+" дорожки · "+size(e.bytes()),13,muted,false));
+            if(e.reference)card.addView(label("Сравнение с оригиналом доступно",12,muted,false));
             if(!e.complete)card.addView(label("Файлы отсутствуют или повреждены",13,0xffffad9f,false));
             else if(active!=null&&e.id.equals(active.id))card.addView(label("Текущий результат",13,accent,false));
             LinearLayout actions=row();Button open=button("Открыть в микшере",true),remove=button("Удалить",false);
@@ -48,6 +54,7 @@ public final class HistoryActivity extends BaseUiActivity {
         }
         if(visible<list.size()){Button more=button("Показать ещё",false);items.addView(more);more.setOnClickListener(v->{visible+=30;render();});}
     }
+    @Override protected void onDestroy(){handler.removeCallbacks(tick);if(order!=null)order.dismiss();super.onDestroy();}
     private void open(ResultHistory.Entry e){
         if(busy()){render();return;}
         JobStore.Result old=jobs.result();

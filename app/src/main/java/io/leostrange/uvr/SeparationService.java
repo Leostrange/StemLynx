@@ -141,6 +141,15 @@ public final class SeparationService extends Service {
             log.event(String.format(java.util.Locale.ROOT,"backend_completed=%s inference_ms=%d audio_seconds=%.3f real_time_factor=%.3f",usedXnnpack?"XNNPACK+CPU (partition not measured)":"CPU",inferenceMs,samples/44100d,inferenceMs/1000d/(samples/44100d)),true);
             AudioDecode.check(stop);
             for(File f:out)if(!f.isFile()||f.length()!=44L+samples*4L)throw new IOException("Результат записан не полностью");
+            boolean keepReference=request.getBooleanExtra("reference",true)&&(!request.hasExtra("batch_inputs")||request.getBooleanExtra("batch_history",false));
+            if(keepReference){
+                if(dir.getUsableSpace()>=44L+samples*4+32L*1024*1024){
+                    report.update(99,"Подготовка оригинала для сравнения…");
+                    try{ReferenceWave.write(pcm,new File(dir,ReferenceWave.NAME),samples,stop);log.event("comparison_reference=saved",true);}
+                    catch(IOException e){AudioDecode.check(stop);log.event("comparison_reference=unavailable",true);}
+                }else log.event("comparison_reference=low_space",true);
+            }
+            AudioDecode.check(stop);
             log.event("complete",true);
             return new JobStore.Result(id,inputName,stems,out,samples);
         }catch(Exception|Error e){

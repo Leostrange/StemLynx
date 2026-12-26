@@ -32,6 +32,8 @@ public final class SettingsActivity extends BaseUiActivity {
         backend=new DropdownField(this);backend.setItems(AppSettings.BACKENDS);backend.setSelection(AppSettings.xnnpack(prefs)?1:0);backendPanel.addView(backend);
         backend.setOnSelectionChanged(i->prefs.edit().putInt("backend",i).apply());
         backendInfo=label("",12,muted,false);backendPanel.addView(backendInfo);engine.addView(backendPanel);updateCompute();
+        Switch reference=new Switch(this);reference.setText("Сохранять оригинал для сравнения A/B");reference.setTextColor(fg);reference.setChecked(prefs.getBoolean("keepReference",true));reference.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("keepReference",checked).apply());engine.addView(reference);
+        engine.addView(label("Дополнительная стереодорожка WAV. При нехватке места сравнение будет недоступно.",12,muted,false));
         if(Build.VERSION.SDK_INT>=31)engine.addView(label("SoC: "+Build.SOC_MANUFACTURER+" "+Build.SOC_MODEL,12,muted,false));
         spacer(root,14);LinearLayout library=card(root);library.addView(label("Модели",19,fg,true));modelInfo=label("",14,muted,false);library.addView(modelInfo);
         catalog=button("Каталог моделей  ›",true);library.addView(catalog);catalog.setOnClickListener(v->startActivity(new Intent(this,ModelCatalogActivity.class)));

@@ -52,7 +52,7 @@ public final class MixerService extends Service {
         return START_NOT_STICKY;
     }
     private void play(){if(result==null||closing.get())return;if(!result.id.equals(state.snapshot().id)){stopSelf();return;}if(!focused){focused=audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;}if(focused){state.play();if(!wakeLock.isHeld())wakeLock.acquire();}else state.fail(result.id,"Не получен доступ к аудиофокусу");refresh(true);}
-    private void pause(){state.pause();if(focused){audio.abandonAudioFocusRequest(focus);focused=false;}refresh(true);}
+    private void pause(){if(result==null||!result.id.equals(state.snapshot().id))return;state.pause();state.persistFor(result.id);if(focused){audio.abandonAudioFocusRequest(focus);focused=false;}refresh(true);}
     private PendingIntent action(String action,int code){return PendingIntent.getService(this,code,new Intent(this,MixerService.class).setAction(action),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
     private Notification notice(){
         MixerState.Snapshot s=state.snapshot();PendingIntent open=PendingIntent.getActivity(this,4205,new Intent(this,MixerActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -78,10 +78,13 @@ public final class MixerService extends Service {
     }
     private void stream(JobStore.Result r){
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
-        RandomAccessFile[] in=new RandomAccessFile[r.files.length];AudioTrack track=null;long epoch=-1,base=0,next=0;int pending=0,offset=0;
-        byte[][] data=new byte[in.length][4096];short[] mixed=new short[2048];
+        RandomAccessFile[] in=new RandomAccessFile[r.files.length];RandomAccessFile original=null;AudioTrack track=null;long epoch=-1,base=0,next=0;int pending=0,offset=0;
+        byte[][] data=new byte[in.length][4096];byte[][] referenceData={new byte[4096]};float[] unity={1};short[] mixed=new short[2048];
         try{
             for(int k=0;k<in.length;k++)in[k]=new RandomAccessFile(r.files[k],"r");
+            File ref=ReferenceWave.available(r.files[0].getParentFile(),r.frames);
+            if(ref!=null)try{original=new RandomAccessFile(ref,"r");}catch(IOException ignored){}
+            if(original==null)state.disableReference(r.id);
             while(!closing.get()){
                 MixerState.Snapshot s=state.snapshot();if(!r.id.equals(s.id))break;
                 if(track!=null){
@@ -94,19 +97,25 @@ public final class MixerService extends Service {
                 if(track==null){
                     s=state.snapshot();if(!s.playing)continue;epoch=s.revision;base=next=s.position;
                     if(next>=r.frames){state.ended(r.id,epoch);continue;}
-                    for(RandomAccessFile f:in)f.seek(44+next*4);track=createTrack();track.play();pending=offset=0;
+                    for(RandomAccessFile f:in)f.seek(44+next*4);if(original!=null)original.seek(44+next*4);track=createTrack();track.play();pending=offset=0;
                 }
                 if(pending==0&&next<r.frames){
-                    int frames=(int)Math.min(1024,r.frames-next);for(int k=0;k<in.length;k++)in[k].readFully(data[k],0,frames*4);
-                    PcmMixer.mix(data,PcmMixer.gains(s.volumes,s.mute,s.solo),mixed,frames*2);pending=frames*2;offset=0;next+=frames;
+                    int frames=(int)Math.min(1024,r.frames-next);
+                    if(s.original&&original!=null){
+                        original.readFully(referenceData[0],0,frames*4);PcmMixer.mix(referenceData,unity,mixed,frames*2);
+                    }else{
+                        for(int k=0;k<in.length;k++)in[k].readFully(data[k],0,frames*4);
+                        PcmMixer.mix(data,PcmMixer.gains(s.volumes,s.mute,s.solo),mixed,frames*2);
+                    }
+                    pending=frames*2;offset=0;next+=frames;
                 }
                 if(pending>0){int n=track.write(mixed,offset,pending,AudioTrack.WRITE_NON_BLOCKING);if(n<0)throw new IOException("Ошибка аудиовыхода: "+n);pending-=n;offset+=n;if(n==0)Thread.sleep(5);}else Thread.sleep(10);
             }
         }catch(InterruptedException ignored){}catch(Exception e){state.fail(r.id,"Ошибка воспроизведения: "+e.getMessage());main.post(()->stopSelf());}
-        finally{if(track!=null){try{track.pause();track.flush();}catch(Exception ignored){}track.release();}for(RandomAccessFile f:in)if(f!=null)try{f.close();}catch(IOException ignored){}}
+        finally{if(track!=null){try{track.pause();track.flush();}catch(Exception ignored){}track.release();}for(RandomAccessFile f:in)if(f!=null)try{f.close();}catch(IOException ignored){}if(original!=null)try{original.close();}catch(IOException ignored){}}
     }
     @Override public void onDestroy(){
-        closing.set(true);if(result!=null&&result.id.equals(state.snapshot().id))state.pause();if(worker!=null)worker.interrupt();main.removeCallbacksAndMessages(null);if(focused)audio.abandonAudioFocusRequest(focus);if(registered)unregisterReceiver(noisy);
+        closing.set(true);if(result!=null&&result.id.equals(state.snapshot().id)){state.pause();state.persistFor(result.id);}if(worker!=null)worker.interrupt();main.removeCallbacksAndMessages(null);if(focused)audio.abandonAudioFocusRequest(focus);if(registered)unregisterReceiver(noisy);
         if(wakeLock!=null&&wakeLock.isHeld())wakeLock.release();if(session!=null){session.setActive(false);session.release();}stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }

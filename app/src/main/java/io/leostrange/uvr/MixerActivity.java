@@ -11,24 +11,34 @@ import java.util.concurrent.*;
 public final class MixerActivity extends BaseUiActivity {
     private final MixerState state=MixerState.INSTANCE;
     private static final int EXPORT_FOLDER=61;
-    private JobStore.Result result;private SeekBar seek;private TextView time,problem,exportMessage;private Button play,exportButton,exportCancel;
+    private JobStore.Result result;private SeekBar seek;private TextView time,problem,exportMessage;private Button play,exportButton,exportCancel;private TextView mixMode,originalMode,comparisonInfo;private WaveformView referenceWave;
     private ProgressBar exportProgress;private float[] pendingGains;private String pendingId;private int pendingFormat;private DropdownField format;
     private final List<WaveformView> waves=new ArrayList<>();private final List<SeekBar> levels=new ArrayList<>();
     private final List<TextView> values=new ArrayList<>(),mutes=new ArrayList<>(),solos=new ArrayList<>();
     private final ExecutorService waveWorker=Executors.newSingleThreadExecutor();
     private final Handler handler=new Handler(Looper.getMainLooper());private boolean dragging;
+    private final Runnable savePreset=()->{if(result!=null)state.persistFor(result.id);};
+    private void saveSoon(){handler.removeCallbacks(savePreset);handler.postDelayed(savePreset,350);}
     private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,150);}};
     @Override public void onCreate(Bundle b){
         super.onCreate(b);result=new JobStore(this).result();LinearLayout root=root();header(root,"Микшер","‹ Главная",()->{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));finish();});
         if(result==null){root.addView(label("Нет готовых дорожек",17,muted,false));return;}
         if(b!=null){pendingId=b.getString("pendingExportId");pendingGains=b.getFloatArray("pendingExportGains");pendingFormat=b.getInt("pendingExportFormat");}
         state.select(result);LinearLayout transport=card(root);TextView title=label(result.source,18,fg,true);title.setMaxLines(2);transport.addView(title);
+        LinearLayout compare=row();mixMode=UiMenus.action(this,"Микс",false,false);originalMode=UiMenus.action(this,"Оригинал",false,false);
+        compare.addView(mixMode,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams cmp=new LinearLayout.LayoutParams(0,dp(44),1);cmp.leftMargin=dp(8);compare.addView(originalMode,cmp);transport.addView(compare);
+        mixMode.setOnClickListener(v->{state.compare(false);refresh();});originalMode.setOnClickListener(v->{state.compare(true);refresh();});
+        comparisonInfo=label("",12,muted,false);transport.addView(comparisonInfo);
+        java.io.File reference=ReferenceWave.available(result.files[0].getParentFile(),result.frames);
+        if(reference!=null){referenceWave=new WaveformView(this,0xffa4c6ff);referenceWave.setOnSeek(f->{state.seek(Math.round(f*result.frames));saveSoon();refresh();});transport.addView(referenceWave,new LinearLayout.LayoutParams(-1,dp(40)));
+            waveWorker.execute(()->{try{float[] peaks=PcmMixer.peaks(reference,result.frames,256);runOnUiThread(()->{if(!isDestroyed())referenceWave.setPeaks(peaks);});}catch(Exception ignored){}});
+        }
         time=label("",14,muted,false);transport.addView(time);
         seek=new SeekBar(this);seek.setMax((int)Math.min(Integer.MAX_VALUE,result.frames*1000/44100));seek.setContentDescription("Общая перемотка");transport.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){dragging=true;}
-            public void onProgressChanged(SeekBar s,int p,boolean user){if(user){time.setText(format(p)+" / "+format(s.getMax()));float f=p/(float)Math.max(1,s.getMax());for(WaveformView v:waves)v.update(f,true);}}
-            public void onStopTrackingTouch(SeekBar s){dragging=false;state.seek(PcmMixer.toFrame(s.getProgress(),result.frames));refresh();}
+            public void onProgressChanged(SeekBar s,int p,boolean user){if(user){time.setText(format(p)+" / "+format(s.getMax()));float f=p/(float)Math.max(1,s.getMax());for(WaveformView v:waves)v.update(f,true);if(referenceWave!=null)referenceWave.update(f,true);}}
+            public void onStopTrackingTouch(SeekBar s){dragging=false;state.seek(PcmMixer.toFrame(s.getProgress(),result.frames));saveSoon();refresh();}
         });
         LinearLayout controls=row();TextView back=UiMenus.action(this,"−10 с",false,false),forward=UiMenus.action(this,"+10 с",false,false);play=button("▶  Играть",true);
         controls.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));LinearLayout.LayoutParams center=new LinearLayout.LayoutParams(0,dp(48),2);center.leftMargin=dp(8);center.rightMargin=dp(8);controls.addView(play,center);controls.addView(forward,new LinearLayout.LayoutParams(0,dp(48),1));transport.addView(controls);
@@ -42,17 +52,17 @@ public final class MixerActivity extends BaseUiActivity {
         exportProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);exportProgress.setMax(100);transport.addView(exportProgress,new LinearLayout.LayoutParams(-1,dp(12)));exportProgress.setVisibility(View.GONE);
         exportCancel=button("Отменить экспорт",false);transport.addView(exportCancel);exportCancel.setVisibility(View.GONE);
         exportCancel.setOnClickListener(v->{MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();MixExportState.INSTANCE.cancel(e.token);refresh();});
-        spacer(root,14);LinearLayout heading=row();heading.addView(label("Дорожки",20,fg,true),new LinearLayout.LayoutParams(0,-2,1));TextView reset=UiMenus.action(this,"Сбросить",false,false);heading.addView(reset);reset.setOnClickListener(v->{state.reset();refresh();});root.addView(heading);spacer(root,8);
+        spacer(root,14);LinearLayout heading=row();heading.addView(label("Дорожки",20,fg,true),new LinearLayout.LayoutParams(0,-2,1));TextView reset=UiMenus.action(this,"Сбросить",false,false);heading.addView(reset);reset.setOnClickListener(v->{state.reset();saveSoon();refresh();});root.addView(heading);spacer(root,8);
         int[] colors={0xff60e7be,0xff8da8ff,0xffffb578,0xffcda0ff};
         for(int i=0;i<result.stems.length;i++){
             int index=i,color=colors[i];LinearLayout track=card(root);LinearLayout line=row();TextView name=label(MainActivity.stemName(result.stems[i]),17,color,true);line.addView(name,new LinearLayout.LayoutParams(0,-2,1));
             TextView m=UiMenus.action(this,"M",false,false),s=UiMenus.action(this,"S",false,false);m.setContentDescription("Mute · "+name.getText());s.setContentDescription("Solo · "+name.getText());m.setPadding(dp(8),0,dp(8),0);s.setPadding(dp(8),0,dp(8),0);
             LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(dp(42),dp(44));mlp.rightMargin=dp(6);line.addView(m,mlp);line.addView(s,new LinearLayout.LayoutParams(dp(42),dp(44)));track.addView(line);mutes.add(m);solos.add(s);
-            m.setOnClickListener(v->{state.toggleMute(index);refresh();});s.setOnClickListener(v->{state.toggleSolo(index);refresh();});
-            WaveformView wave=new WaveformView(this,color);track.addView(wave,new LinearLayout.LayoutParams(-1,dp(52)));waves.add(wave);
+            m.setOnClickListener(v->{state.toggleMute(index);saveSoon();refresh();});s.setOnClickListener(v->{state.toggleSolo(index);saveSoon();refresh();});
+            WaveformView wave=new WaveformView(this,color);track.addView(wave,new LinearLayout.LayoutParams(-1,dp(52)));waves.add(wave);wave.setOnSeek(f->{state.seek(Math.round(f*result.frames));saveSoon();refresh();});
             LinearLayout volume=row();TextView percent=label("100%",13,muted,true);percent.setGravity(android.view.Gravity.END|android.view.Gravity.CENTER_VERTICAL);SeekBar level=new SeekBar(this);level.setMax(100);level.setContentDescription("Громкость · "+name.getText());level.setProgressTintList(ColorStateList.valueOf(color));level.setThumbTintList(ColorStateList.valueOf(color));volume.addView(level,new LinearLayout.LayoutParams(0,dp(48),1));volume.addView(percent,new LinearLayout.LayoutParams(dp(54),-2));track.addView(volume);levels.add(level);values.add(percent);
-            level.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){if(user){state.volume(index,p/100f);values.get(index).setText(p+"%");}}});
-            spacer(root,10);waveWorker.execute(()->{try{float[] peaks=PcmMixer.peaks(result.files[index],result.frames,128);runOnUiThread(()->{if(!isDestroyed())wave.setPeaks(peaks);});}catch(Exception ignored){}});
+            level.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){if(user){state.volume(index,p/100f);saveSoon();values.get(index).setText(p+"%");}}});
+            spacer(root,10);waveWorker.execute(()->{try{float[] peaks=PcmMixer.peaks(result.files[index],result.frames,256);runOnUiThread(()->{if(!isDestroyed())wave.setPeaks(peaks);});}catch(Exception ignored){}});
         }
         root.addView(label("M — заглушить  ·  S — соло",13,muted,false));
         refresh();
@@ -79,7 +89,7 @@ public final class MixerActivity extends BaseUiActivity {
         MixerState.Snapshot s=state.snapshot();Intent i=new Intent(this,MixerService.class).setAction(s.playing?MixerService.PAUSE:MixerService.PLAY);
         try{if(s.playing)startService(i);else startForegroundService(i);}catch(Exception e){state.fail(result.id,"Не удалось запустить плеер: "+e.getMessage());}refresh();
     }
-    private void jump(int seconds){MixerState.Snapshot s=state.snapshot();state.seek(s.position+seconds*44100L);refresh();}
+    private void jump(int seconds){MixerState.Snapshot s=state.snapshot();state.seek(s.position+seconds*44100L);saveSoon();refresh();}
     private String format(long ms){long sec=ms/1000;return String.format(Locale.ROOT,"%d:%02d",sec/60,sec%60);}
     private void highlight(TextView t,boolean on){if(t.isSelected()==on)return;t.setBackground(UiMenus.ripple(this,on?accent:0xff2a384a,10,0));t.setTextColor(on?bg:fg);t.setSelected(on);}
     private void refresh(){
@@ -92,10 +102,13 @@ public final class MixerActivity extends BaseUiActivity {
         exportCancel.setVisibility(exporting?View.VISIBLE:View.GONE);enabled(exportCancel,exporting&&!e.cancelling);
         play.setText(s.playing?"Ⅱ  Пауза":"▶  Играть");enabled(play,!jobs.state().busy());problem.setText(s.error);problem.setVisibility(s.error.isEmpty()?View.GONE:View.VISIBLE);
         if(!dragging){seek.setProgress((int)Math.min(Integer.MAX_VALUE,s.ms()));time.setText(format(s.ms())+" / "+format(seek.getMax()));}
+        highlight(mixMode,!s.original);highlight(originalMode,s.original);enabled(originalMode,s.referenceAvailable);
+        comparisonInfo.setText(s.referenceAvailable?(s.original?"Оригинал · громкости дорожек не применяются":"Микс · текущие настройки дорожек"):"Оригинал недоступен. Разделите файл заново с включённым сохранением оригинала.");
         float[] effective=PcmMixer.gains(s.volumes,s.mute,s.solo);float progress=s.position/(float)Math.max(1,s.frames);
-        for(int i=0;i<waves.size();i++){if(!dragging)waves.get(i).update(progress,effective[i]>0);highlight(mutes.get(i),s.mute[i]);highlight(solos.get(i),s.solo[i]);int n=Math.round(s.volumes[i]*100);if(levels.get(i).getProgress()!=n)levels.get(i).setProgress(n);values.get(i).setText(n+"%");}
+        if(referenceWave!=null&&!dragging)referenceWave.update(progress,s.original);
+        for(int i=0;i<waves.size();i++){if(!dragging)waves.get(i).update(progress,!s.original&&effective[i]>0);highlight(mutes.get(i),s.mute[i]);highlight(solos.get(i),s.solo[i]);int n=Math.round(s.volumes[i]*100);if(levels.get(i).getProgress()!=n)levels.get(i).setProgress(n);values.get(i).setText(n+"%");}
     }
     @Override protected void onStart(){super.onStart();handler.removeCallbacks(tick);handler.post(tick);}
-    @Override protected void onStop(){handler.removeCallbacks(tick);super.onStop();}
-    @Override protected void onDestroy(){handler.removeCallbacks(tick);if(format!=null)format.dismiss();waveWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onStop(){handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);savePreset.run();super.onStop();}
+    @Override protected void onDestroy(){handler.removeCallbacks(tick);handler.removeCallbacks(savePreset);if(format!=null)format.dismiss();waveWorker.shutdownNow();super.onDestroy();}
 }
