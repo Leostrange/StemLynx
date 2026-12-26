@@ -1,3 +1,12 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 15)
+
+- 49 JVM tests passed (5 added): format metadata, unchanged single-stem WAV, FLAC framing/CRC, both MP3 bitrate headers and cancellation.
+- Independent FFmpeg/ffprobe verification on 15.000839 s synthetic stereo PCM16, 44.1 kHz, JVM heap capped at 64 MiB. WAV 2,646,192 bytes; FLAC 895,666 bytes, decoded PCM byte-identical; MP3 192 kb/s 361,116 bytes, MP3 320 kb/s 601,861 bytes. Both MP3 outputs decoded, 44.1 kHz stereo; reported duration 15.0465 s due to encoder padding/delay. No gapless metadata.
+- Shared foreground export service for single mixed output and selected original stems. Sequential encoding, bounded blocks, progress/cancellation, best-effort removal of incomplete output; already completed files stay intact.
+- MP3 software encoder jump3r 1.0.6, LGPL 2.1 notices and corresponding source JAR packaged in APK. Dependency and source pinned by SHA-256 in direct build.
+- SoC and available ORT provider diagnostics; CPU inference unchanged. No Android device test of encoders, SAF, background service or hardware acceleration. Desktop results are not Android RAM measurements.
+- SDK 35 package signed with previous certificate; v2/v3 and alignment verified.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 14)
 
 - 44 JVM tests passed (6 new): residual cleanup support/strength/padding/compensation/finite guards, and independent Lite RAM preflight.

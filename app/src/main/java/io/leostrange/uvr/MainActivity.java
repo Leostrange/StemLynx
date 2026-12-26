@@ -14,18 +14,15 @@ import android.view.*;
 import android.widget.*;
 import java.io.*;
 import java.util.*;
-import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends BaseUiActivity {
     private static final int AUDIO=11,FOLDER=13,NOTIFICATIONS=14;
     private SharedPreferences prefs;private JobStore jobs;private Uri audio;
-    private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,demucs,splitDemucs,ready,exportBusy;
-    private JobStore.Result result;private String shownResultId;private boolean[] exportSelection;
+    private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,demucs,splitDemucs,ready;
+    private JobStore.Result result;private String shownResultId,pendingExportId;private boolean[] exportSelection,pendingExportSelection;private int pendingExportFormat;
     private TextView audioLabel,summary,status,percentage,resultTitle;private Button pick,start,cancel,save,configure,mixer;
     private ProgressBar progress;private LinearLayout resultCard,trackList,jobPanel;
-    private final ExecutorService exportWorker=Executors.newSingleThreadExecutor();
-    private final AtomicBoolean exportStop=new AtomicBoolean();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){syncJob();handler.postDelayed(this,450);}};
     @Override public void onCreate(Bundle state){
@@ -51,13 +48,13 @@ public final class MainActivity extends BaseUiActivity {
         mixer=button("Открыть микшер",true);resultCard.addView(mixer);mixer.setOnClickListener(v->startActivity(new Intent(this,MixerActivity.class)));
         save=button("Экспортировать дорожки",false);resultCard.addView(save);save.setOnClickListener(v->chooseExport());
         resultCard.setVisibility(View.GONE);
-        loadSettings();syncJob();if(state!=null&&result!=null&&result.id.equals(state.getString("exportId"))){boolean[] saved=state.getBooleanArray("exportSelection");if(saved!=null&&saved.length==result.stems.length)exportSelection=saved;}
+        loadSettings();syncJob();if(state!=null){pendingExportId=state.getString("pendingExportId");pendingExportSelection=state.getBooleanArray("pendingExportSelection");pendingExportFormat=state.getInt("pendingExportFormat");}if(state!=null&&result!=null&&result.id.equals(state.getString("exportId"))){boolean[] saved=state.getBooleanArray("exportSelection");if(saved!=null&&saved.length==result.stems.length)exportSelection=saved;}
     }
     @Override protected void onStart(){super.onStart();jobs.reconcile(SeparationService.activeId);handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onResume(){super.onResume();loadSettings();}
     @Override protected void onStop(){handler.removeCallbacks(tick);super.onStop();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);loadSettings();syncJob();}
-    private void openSettings(){if(!exportBusy)startActivity(new Intent(this,SettingsActivity.class));}
+    private void openSettings(){startActivity(new Intent(this,SettingsActivity.class));}
     private String demucsSummary="";private long lastMemoryRefresh;
     private void updateDemucsAvailability(){
         if(!demucs)return;
@@ -84,7 +81,7 @@ public final class MainActivity extends BaseUiActivity {
         JobStore.State s=jobs.state();boolean busy=s.busy()||SeparationService.activeId!=null;
         MixExportState.Snapshot mixExport=MixExportState.INSTANCE.snapshot();boolean mixing=mixExport.busy;
         if(demucs&&!busy&&android.os.SystemClock.elapsedRealtime()-lastMemoryRefresh>=2000)updateDemucsAvailability();
-        if(!exportBusy){
+        {
             boolean visible=busy||JobLifecycle.FAILED.equals(s.status)||JobLifecycle.CANCELLED.equals(s.status)||JobLifecycle.DONE.equals(s.status);
             jobPanel.setVisibility(visible?View.VISIBLE:View.GONE);
             status.setText(s.message);percentage.setText(busy?s.progress+"%":JobLifecycle.DONE.equals(s.status)?"100%":"");
@@ -95,10 +92,13 @@ public final class MainActivity extends BaseUiActivity {
             jobPanel.setVisibility(View.VISIBLE);status.setText(mixExport.message);percentage.setText(mixExport.progress+"%");progress.setVisibility(View.VISIBLE);progress.setIndeterminate(false);progress.setProgress(mixExport.progress);
             cancel.setText("Отменить экспорт");cancel.setVisibility(View.VISIBLE);enabled(cancel,!mixExport.cancelling);
         }else cancel.setText("Отменить обработку");
-        enabled(pick,!busy&&!exportBusy&&!mixing);enabled(start,!busy&&!exportBusy&&!mixing&&audio!=null&&ready);configure.setVisibility(!ready&&!busy?View.VISIBLE:View.GONE);
+        enabled(pick,!busy&&!mixing);enabled(start,!busy&&!mixing&&audio!=null&&ready);configure.setVisibility(!ready&&!busy?View.VISIBLE:View.GONE);
         JobStore.Result latest=jobs.result();if(latest!=null&&!latest.id.equals(shownResultId))showResult(latest);
         else if(latest==null&&shownResultId!=null){shownResultId=null;result=null;resultCard.setVisibility(View.GONE);}
-        enabled(save,!busy&&!exportBusy&&!mixing&&result!=null);enabled(mixer,!busy&&!exportBusy&&result!=null);
+        if(!busy&&!mixing&&latest!=null&&latest.id.equals(mixExport.job)&&!mixExport.message.isEmpty()){
+            jobPanel.setVisibility(View.VISIBLE);status.setText(mixExport.message);percentage.setText(mixExport.progress==100?"100%":"");progress.setVisibility(View.GONE);cancel.setVisibility(View.GONE);
+        }
+        enabled(save,!busy&&!mixing&&result!=null);enabled(mixer,!busy&&result!=null);
     }
     private void chooseAudio(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)
@@ -114,7 +114,7 @@ public final class MainActivity extends BaseUiActivity {
             try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
             if(audio!=null&&!audio.equals(uri))try{getContentResolver().releasePersistableUriPermission(audio,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
             audio=uri;String title=name(uri);prefs.edit().putString("audioUri",uri.toString()).putString("audioName",title).apply();audioLabel.setText(title);syncJob();
-        }else if(request==FOLDER)export(uri);
+        }else if(request==FOLDER){String error=AudioExportRequest.start(this,pendingExportId,data,null,pendingExportSelection,ExportFormat.at(pendingExportFormat));pendingExportId=null;pendingExportSelection=null;if(error!=null)Toast.makeText(this,error,Toast.LENGTH_LONG).show();syncJob();}
     }
     private void beginWithPermission(){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("askedNotifications",false)){
@@ -125,7 +125,7 @@ public final class MainActivity extends BaseUiActivity {
         super.onRequestPermissionsResult(code,permissions,grants);if(code==NOTIFICATIONS)launchJob();
     }
     private void launchJob(){
-        loadSettings();if(audio==null||!ready||jobs.state().busy()||SeparationService.activeId!=null||exportBusy||MixExportState.INSTANCE.snapshot().busy)return;
+        loadSettings();if(audio==null||!ready||jobs.state().busy()||SeparationService.activeId!=null||MixExportState.INSTANCE.snapshot().busy)return;
         stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
         String title=prefs.getString("audioName",name(audio)),id=jobs.begin(title);if(id==null)return;
         Intent i=new Intent(this,SeparationService.class).setAction(SeparationService.START).setData(audio).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -150,37 +150,20 @@ public final class MainActivity extends BaseUiActivity {
         switch(s.toLowerCase(Locale.ROOT)){case "vocals":return "Вокал";case "instrumental":return "Инструментал";case "bass":return "Бас";case "drums":return "Ударные";case "other":return "Остальные инструменты";case "residual":return "Остаток";default:return s;}
     }
     private void chooseExport(){
-        if(result==null||exportBusy||jobs.state().busy()||MixExportState.INSTANCE.snapshot().busy)return;
+        if(result==null||jobs.state().busy()||MixExportState.INSTANCE.snapshot().busy)return;
         Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout surface=column();surface.setPadding(dp(20),dp(20),dp(20),dp(20));surface.setBackground(UiMenus.shape(this,UiMenus.SURFACE,24,UiMenus.BORDER));
-        surface.addView(label("Экспорт WAV",21,fg,true));surface.addView(label("Выберите исходные разделённые дорожки",14,muted,false));
+        surface.addView(label("Экспорт дорожек",21,fg,true));surface.addView(label("Выберите исходные разделённые дорожки",14,muted,false));
+        DropdownField format=new DropdownField(this);format.setItems(ExportFormat.labels());format.setSelection(AppSettings.index(prefs,"exportFormat",0,ExportFormat.values().length));surface.addView(format);
         boolean[] chosen=exportSelection.clone();Button next=button("Выбрать папку",true);
         for(int i=0;i<result.stems.length;i++){final int index=i;CheckBox c=new CheckBox(this);c.setText(stemName(result.stems[i]));c.setTextColor(fg);c.setMinHeight(dp(48));c.setChecked(chosen[i]);c.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));c.setOnCheckedChangeListener((v,checked)->{chosen[index]=checked;boolean any=false;for(boolean x:chosen)any|=x;enabled(next,any);});surface.addView(c);}
-        surface.addView(next);next.setOnClickListener(v->{exportSelection=chosen;d.dismiss();startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),FOLDER);});
+        surface.addView(next);boolean any=false;for(boolean x:chosen)any|=x;enabled(next,any);next.setOnClickListener(v->{exportSelection=chosen;pendingExportId=result.id;pendingExportSelection=chosen.clone();pendingExportFormat=format.getSelectedItemPosition();prefs.edit().putInt("exportFormat",pendingExportFormat).apply();d.dismiss();try{startActivityForResult(AudioExportRequest.folder(),FOLDER);}catch(Exception e){pendingExportId=null;pendingExportSelection=null;Toast.makeText(this,"Выбор папки недоступен",Toast.LENGTH_LONG).show();}});
         Button cancel=button("Отмена",false);surface.addView(cancel);cancel.setOnClickListener(v->d.dismiss());ScrollView scroll=new ScrollView(this);scroll.addView(surface);d.setContentView(scroll);d.show();
         Window w=d.getWindow();if(w!=null){w.setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));w.setDimAmount(.22f);w.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(40)),-2);}
-    }
-    private void export(Uri tree){
-        JobStore.Result r=result;if(r==null||exportBusy||jobs.state().busy()||MixExportState.INSTANCE.snapshot().busy)return;final boolean[] chosen=exportSelection.clone();exportBusy=true;exportStop.set(false);syncJob();jobPanel.setVisibility(View.VISIBLE);status.setText("Экспорт…");percentage.setText("");progress.setVisibility(View.VISIBLE);progress.setIndeterminate(true);cancel.setVisibility(View.GONE);
-        String base=r.source.replaceFirst("\\.[^.]+$","").replaceAll("[^\\p{L}\\p{N}._ -]","_");final String prefix=base.trim().isEmpty()?"audio":base;
-        exportWorker.execute(()->{
-            String message="Выбранные дорожки экспортированы";
-            try{
-                Uri parent=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
-                for(int i=0;i<r.files.length;i++){
-                    if(!chosen[i])continue;
-                    AudioDecode.check(exportStop);Uri dest=DocumentsContract.createDocument(getContentResolver(),parent,"audio/wav",prefix+"_"+r.stems[i]+".wav");
-                    if(dest==null)throw new IOException("Не удалось создать файл");
-                    try(InputStream in=new FileInputStream(r.files[i]);OutputStream out=getContentResolver().openOutputStream(dest)){copy(in,out,exportStop);}
-                    catch(Exception e){try{DocumentsContract.deleteDocument(getContentResolver(),dest);}catch(Exception ignored){}throw e;}
-                }
-            }catch(Exception e){message="Экспорт: "+e.getMessage();}
-            final String feedback=message;runOnUiThread(()->{exportBusy=false;syncJob();Toast.makeText(this,feedback,Toast.LENGTH_LONG).show();});
-        });
     }
     static void copy(InputStream in,OutputStream out,AtomicBoolean stop)throws Exception{
         if(in==null||out==null)throw new IOException("Файл не открыт");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){AudioDecode.check(stop);out.write(b,0,n);}
     }
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);if(result!=null){out.putString("exportId",result.id);out.putBooleanArray("exportSelection",exportSelection);}}
-    @Override protected void onDestroy(){handler.removeCallbacks(tick);exportStop.set(true);exportWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("pendingExportId",pendingExportId);out.putBooleanArray("pendingExportSelection",pendingExportSelection);out.putInt("pendingExportFormat",pendingExportFormat);if(result!=null){out.putString("exportId",result.id);out.putBooleanArray("exportSelection",exportSelection);}}
+    @Override protected void onDestroy(){handler.removeCallbacks(tick);super.onDestroy();}
 }

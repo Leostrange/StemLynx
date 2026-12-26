@@ -22,6 +22,9 @@ final class RunDiagnostics implements AutoCloseable {
             android.content.pm.PackageInfo p=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
             w.write("StemLynx "+p.versionName+" ("+(Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode)+")\nAndroid "+Build.VERSION.SDK_INT+" · "+Build.SUPPORTED_ABIS[0]+" · CPU "+Runtime.getRuntime().availableProcessors()+"\n");
             w.write("engine="+engine+" threads="+threads+" quality="+quality+"\n");
+            if(Build.VERSION.SDK_INT>=31)w.write("soc="+Build.SOC_MANUFACTURER+" "+Build.SOC_MODEL+"\n");
+            try{w.write("onnx_providers="+ai.onnxruntime.OrtEnvironment.getAvailableProviders()+" · active_policy=CPU\n");}catch(Throwable ignored){w.write("onnx_providers=unavailable\n");}
+
         }catch(Exception ignored){}}
         event("start",true);
         sampler=new Thread(()->{

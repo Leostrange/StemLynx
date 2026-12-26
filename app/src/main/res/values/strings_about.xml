@@ -31,7 +31,7 @@
   <string name="updates_error">Could not check for updates: %1$s</string>
   <string name="updates_network_hint">Check your network connection and try again.</string>
   <string name="updates_downloading">Downloading… %1$d%%</string>
-  <string name="changelog_050_dev">0.5.0 Alpha 01 (build 14) — Experimental HTDemucs Lite, nine sequential ONNX parts, optional residual vocal cleanup.\n\n0.5.0 Alpha 01 (build 13) — Background WAV mix export with volume, Mute and Solo.\n\nBuilds 10–12 — Full model catalog, RAM checks, MDX streaming optimization and automatic CPU profile.</string>
+  <string name="changelog_050_dev">0.5.0 Alpha 01 (build 15) — Background WAV, FLAC and MP3 export for stems and mix. SoC and ORT provider diagnostics.\n\n0.5.0 Alpha 01 (build 14) — Experimental HTDemucs Lite, nine sequential ONNX parts, optional residual vocal cleanup.\n\n0.5.0 Alpha 01 (build 13) — Background WAV mix export with volume, Mute and Solo.\n\nBuilds 10–12 — Full model catalog, RAM checks, MDX streaming optimization and automatic CPU profile.</string>
   <string name="changelog_042">0.5.0 Alpha 01 (build 9) — About, developer information, update checks and changelog.</string>
   <string name="changelog_041">0.5.0 Alpha 01 — experimental HTDemucs with four stems.\n\n0.4.1 Alpha — StemLynx branding and icon.\n\n0.4.0 Alpha — multitrack mixer and WAV export.</string>
   <string name="about_back">‹ Back</string>

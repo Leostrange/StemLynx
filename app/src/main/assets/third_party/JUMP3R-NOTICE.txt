@@ -1,0 +1,15 @@
+StemLynx uses jump3r 1.0.6 (Java port of LAME), distributed under LGPL v2.1
+or later, copyright the LAME developers and the jump3r contributors.
+The original library source archive is included alongside this notice.
+Project: https://codeberg.org/RaphiMC/jump3r
+Maven coordinates: io.github.raphimc:jump3r:1.0.6
+Source: https://repo.maven.apache.org/maven2/io/github/raphimc/jump3r/1.0.6/jump3r-1.0.6-sources.jar
+Source SHA-256: 4f5e2c9b6e3f1a82d2d7d619b118265aa311dfed5f60a12c01d1283bebcd5adc
+Binary SHA-256: f9d7a7d7913ebaaff155b2d86938e6b91796128bb532bccb13f719df24883f51
+The library itself is unmodified. StemLynx uses its low-level PCM API.
+App source and build instructions: https://github.com/Leostrange/StemLynx
+You may modify the library and relink it with the app by setting
+STEMLYNX_MP3_JAR=/path/to/replacement.jar when running scripts/build-direct.sh.
+Use your own signing key to install a modified APK. Android signing rules
+mean that it cannot overwrite an APK signed using a different key.
+No restrictions are imposed on debugging modifications to the library.
