@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Single full-screen model library: install, select, import and remove. */
 public final class ModelCatalogActivity extends BaseUiActivity {
     private static final int IMPORT=12;
-    private static final int WARN=0xffffc981;
+    
     private SharedPreferences prefs;private JobStore jobs;private ModelStore store;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicBoolean stop=new AtomicBoolean();
@@ -25,13 +25,27 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private Button abort,demucsSelect,splitSelect,clearOld,clearParts;private boolean busy;
     private LinearLayout customForm;private File pendingCustom;
     private List<ModelStore.Entry> entries=new ArrayList<>();
+    private EditText search;private DropdownField filter;private TextView emptyMatches;
+    private static final class ModelRow {final View view,heading;final String name;final int category;final boolean installed;
+        ModelRow(View view,View heading,String name,int category,boolean installed){this.view=view;this.heading=heading;this.name=name;this.category=category;this.installed=installed;}}
+    private final List<ModelRow> modelRows=new ArrayList<>();private final List<View> headings=new ArrayList<>();private View currentHeading;private int category;
+    private void applyFilter(){
+        if(search==null||filter==null)return;
+        String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);int f=filter.getSelectedItemPosition();int count=0;
+        for(View h:headings)h.setVisibility(View.GONE);
+        for(ModelRow r:modelRows){boolean visible=(q.isEmpty()||r.name.contains(q))&&(f==0||(f==1&&r.installed)||(f==2&&r.category!=1)||(f==3&&r.category==1));r.view.setVisibility(visible?View.VISIBLE:View.GONE);if(visible){count++;r.heading.setVisibility(View.VISIBLE);}}
+        if(emptyMatches!=null)emptyMatches.setVisibility(count==0?View.VISIBLE:View.GONE);
+    }
     private final Runnable tick=new Runnable(){public void run(){refreshLocks();handler.postDelayed(this,1200);}};
     @Override public void onCreate(Bundle b){
         super.onCreate(b);prefs=AppSettings.prefs(this);jobs=new JobStore(this);
         LinearLayout root=root();header(root,"Каталог моделей","‹ Назад",this::onBackPressed);
         LinearLayout overview=card(root);overview.addView(label("Хранилище моделей",19,fg,true));memory=label("",14,muted,false);overview.addView(memory);status=label("",13,accent,false);overview.addView(status);
         overview.addView(label("Все модели работают локально после скачивания. Размер файла не равен объёму ОЗУ. Пик в тесте — ориентир на настольном CPU, а не минимальные требования Android.",13,muted,false));
-        spacer(root,12);
+        spacer(root,10);search=new EditText(this);search.setSingleLine(true);search.setHint("Поиск по названию модели");editField(search);root.addView(search);
+        filter=new DropdownField(this);filter.setItems(new String[]{"Все модели","Установленные","2 дорожки","4 дорожки"});gapBefore(root,filter);filter.setOnSelectionChanged(i->applyFilter());
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){} public void onTextChanged(CharSequence s,int start,int before,int count){applyFilter();}public void afterTextChanged(android.text.Editable e){}});
+        spacer(root,10);
         taskPanel=card(root);taskStatus=label("",14,fg,true);taskPanel.addView(taskStatus);taskProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);taskProgress.setMax(100);taskPanel.addView(taskProgress,new LinearLayout.LayoutParams(-1,dp(12)));abort=button("Отменить",false);taskPanel.addView(abort);abort.setOnClickListener(v->{if(customForm!=null){cancelCustom();return;}stop.set(true);taskStatus.setText("Отмена…");});taskPanel.setVisibility(View.GONE);
         list=column();root.addView(list,new LinearLayout.LayoutParams(-1,-2));
         try{store=new ModelStore(this,prefs);store.migrate();render();}catch(Exception e){status.setText("Хранилище недоступно: "+message(e));}
@@ -54,24 +68,27 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         memory.append("\nМодели: "+size(installedBytes)+" · Недокачано: "+size(partial)+"\nУстаревшие временные файлы: "+size(obsolete));
         if(processing)status.setText("Разделение выполняется — изменения временно недоступны.");
         else if(!busy)status.setText("Установлено моделей: "+(entries.size()+(DemucsModel.installed(this)?1:0)+(SplitDemucsModel.installed(this)?1:0)));
-        for(Button b:controls)enabled(b,edit);
+        for(Button b:controls)enabled(b,edit);if(search!=null)search.setEnabled(!busy);if(filter!=null)filter.setEnabled(!busy);
         if(clearOld!=null)enabled(clearOld,edit&&obsolete>0);if(clearParts!=null)enabled(clearParts,edit&&partial>0);
-        if(demucsMemory!=null){boolean ok=enoughRam();demucsMemory.setText(ok?"Проверка ОЗУ пройдена. Работа всё ещё экспериментальная.":"Недостаточно доступной ОЗУ для HTDemucs. Используйте HTDemucs Lite или Kuielab B.");demucsMemory.setTextColor(ok?accent:WARN);if(demucsSelect!=null){enabled(demucsSelect,edit&&ok);demucsSelect.setText(ok?"Выбрать HTDemucs":"Требуется больше ОЗУ");}}
-        if(splitMemory!=null){boolean ok=enoughSplitRam();splitMemory.setText(ok?"Проверка ОЗУ пройдена. Android ещё требует тестирования.":"Недостаточно доступной ОЗУ для HTDemucs Lite.");splitMemory.setTextColor(ok?accent:WARN);if(splitSelect!=null){enabled(splitSelect,edit&&ok);splitSelect.setText(ok?"Выбрать HTDemucs Lite":"Требуется больше ОЗУ");}}
+        if(demucsMemory!=null){boolean ok=enoughRam();demucsMemory.setText(ok?"Проверка ОЗУ пройдена. Работа всё ещё экспериментальная.":"Недостаточно доступной ОЗУ для HTDemucs. Используйте HTDemucs Lite или Kuielab B.");demucsMemory.setTextColor(ok?accent:appearance.warning());if(demucsSelect!=null){enabled(demucsSelect,edit&&ok);demucsSelect.setText(ok?"Выбрать HTDemucs":"Требуется больше ОЗУ");}}
+        if(splitMemory!=null){boolean ok=enoughSplitRam();splitMemory.setText(ok?"Проверка ОЗУ пройдена. Android ещё требует тестирования.":"Недостаточно доступной ОЗУ для HTDemucs Lite.");splitMemory.setTextColor(ok?accent:appearance.warning());if(splitSelect!=null){enabled(splitSelect,edit&&ok);splitSelect.setText(ok?"Выбрать HTDemucs Lite":"Требуется больше ОЗУ");}}
     }
-    private void section(String text){spacer(list,18);list.addView(label(text,19,fg,true));spacer(list,4);}
+    private void section(String text){category++;TextView h=label(text,18,fg,true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);lp.bottomMargin=dp(4);list.addView(h,lp);currentHeading=h;headings.add(h);}
     private LinearLayout item(String name,String description,String details,String requirements,String state,boolean selected){
-        LinearLayout c=card(list);c.addView(label(name,19,fg,true));c.addView(label(details,13,muted,false));spacer(c,4);c.addView(label(description,14,fg,false));c.addView(label(requirements,12,muted,false));
-        TextView tag=label(state,13,selected?accent:muted,true);c.addView(tag);spacer(list,10);return c;
+        LinearLayout c=card(list);LinearLayout.LayoutParams cp=(LinearLayout.LayoutParams)c.getLayoutParams();cp.bottomMargin=dp(10);c.setLayoutParams(cp);
+        if(selected)c.setBackground(UiMenus.shape(this,panel,16,accent));
+        c.addView(label(name,17,fg,true));c.addView(label(details,12,muted,false));spacer(c,3);c.addView(label(description,14,fg,false));c.addView(label(requirements,12,muted,false));
+        TextView tag=label((selected?"✓ ":"")+state,12,selected?accent:muted,true);c.addView(tag);
+        modelRows.add(new ModelRow(c,currentHeading,(name+" "+description).toLowerCase(Locale.ROOT),category,selected||state.equals("Установлен")||state.equals("Установлена")));return c;
     }
     private Button action(LinearLayout c,String label,boolean primary,Runnable onClick){
         Button b=button(label,primary);c.addView(b);b.setOnClickListener(v->{if(editable()){operationCard=c;onClick.run();}});controls.add(b);return b;
     }
     private void render(){
-        if(store==null)return;entries=store.list();list.removeAllViews();operationCard=null;controls.clear();clearOld=null;clearParts=null;demucsMemory=null;demucsSelect=null;splitMemory=null;splitSelect=null;
+        if(store==null)return;entries=store.list();list.removeAllViews();modelRows.clear();headings.clear();category=0;operationCard=null;controls.clear();clearOld=null;clearParts=null;demucsMemory=null;demucsSelect=null;splitMemory=null;splitSelect=null;
         ModelStore.Entry selected=AppSettings.selected(entries,prefs.getString("selectedModel",""));
         LinearLayout imp=card(list);importCard=imp;imp.addView(label("Импорт ONNX",16,fg,true));imp.addView(label("Модели из каталога UVR, проверенный HTDemucs и собственные классические MDX-Net. Используйте только файлы из надёжных источников.",13,muted,false));action(imp,"Выбрать файл",true,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),IMPORT));
-        LinearLayout storage=card(list);storage.addView(label("Загрузки и очистка",16,fg,true));
+        spacer(list,10);LinearLayout storage=card(list);storage.addView(label("Загрузки и очистка",16,fg,true));
         storage.addView(label("Отмена сохраняет недокачанные модели. Нажмите «Продолжить» у модели, чтобы докачать.",13,muted,false));
         clearOld=action(storage,"Очистить файлы старше суток",false,()->clean(false));
         clearParts=action(storage,"Удалить незавершённые загрузки",false,()->UiMenus.confirm(this,"Удалить недокачанные модели?","Прогресс загрузки будет потерян. Установленные модели и результаты разделения останутся.", "Удалить",true,()->clean(true),null,null));
@@ -84,14 +101,14 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         boolean liteInstalled=SplitDemucsModel.installed(this),liteSelected=liteInstalled&&AppSettings.mode(prefs)==3;
         int liteParts=SplitDemucsModel.installedParts(this);long liteMissing=SplitDemucsModel.missing(this),liteRemaining=SplitDemucsModel.remaining(this);
         LinearLayout lite=item("HTDemucs Lite", "Те же четыре источника HTDemucs: ударные, бас, прочие инструменты и вокал. Девять ONNX-графов обрабатываются последовательно; FP16 активации могут изменить результат; экспорт killameep / StemSplitio.", "ONNX · CPU · "+size(SplitDemucsModel.SIZE), "Ограничения: все 9 частей, предварительно 2 ГиБ доступной ОЗУ; до 4 потоков. Пик настольного теста ≈ 0,90 ГиБ (3 фрагмента). Android ещё не проверен.",liteSelected?"Выбран":liteInstalled?"Установлен":"Установлено "+liteParts+" из 9",liteSelected);
-        splitMemory=label("",13,WARN,true);lite.addView(splitMemory);
+        splitMemory=label("",13,appearance.warning(),true);lite.addView(splitMemory);
         if(liteInstalled){if(!liteSelected)splitSelect=action(lite,"Выбрать HTDemucs Lite",true,()->{if(enoughSplitRam())selectMode(3);});}
         else action(lite,downloadLabel(liteMissing,liteRemaining),true,()->UiMenus.confirm(this,"HTDemucs Lite","Осталось "+size(liteRemaining)+". Части скачиваются по очереди; установленные проверяются.","Продолжить",false,()->begin("HTDemucs Lite",liteRemaining,()->SplitDemucsModel.download(this,stop,this::progress)),null,null));
-        if(liteParts>0)action(lite,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs Lite?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(frozenMode(3)){toast("Модель нужна для восстановления задачи");return;}if(!SplitDemucsModel.remove(this))toast("Не удалось удалить все части");render();}},null,null));
+        if(liteParts>0){Button remove=action(lite,"Удалить",false,()->UiMenus.confirm(this,"Удалить HTDemucs Lite?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(frozenMode(3)){toast("Модель нужна для восстановления задачи");return;}if(!SplitDemucsModel.remove(this))toast("Не удалось удалить все части");render();}},null,null));remove.setTextColor(appearance.danger());if(splitSelect!=null)pair(lite,splitSelect,remove);}
         boolean dInstalled=DemucsModel.installed(this),dSelected=dInstalled&&AppSettings.mode(prefs)==2;
         LinearLayout d=item("HTDemucs", "Одновременное разделение на ударные, бас, прочие инструменты и вокал (гибридный трансформер).", "ONNX · FP16 веса · CPU · "+size(DemucsModel.SIZE), "Ограничения: не менее 4 ГиБ доступной ОЗУ перед стартом, до 4 потоков CPU. Пик в тесте ≈ 4,56 ГиБ. Не гарантируется работа даже при прохождении проверки.",dSelected?"Выбран":dInstalled?"Установлен":"Не установлен",dSelected);
-        demucsMemory=label("",13,WARN,true);d.addView(demucsMemory);
-        if(dInstalled){if(!dSelected)demucsSelect=action(d,"Выбрать HTDemucs",true,()->{if(enoughRam())selectMode(2);});action(d,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить HTDemucs?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(frozenMode(2)){toast("Модель нужна для восстановления задачи");return;}if(!DemucsModel.file(this).delete())toast("Не удалось удалить модель");render();}},null,null));}
+        demucsMemory=label("",13,appearance.warning(),true);d.addView(demucsMemory);
+        if(dInstalled){if(!dSelected)demucsSelect=action(d,"Выбрать HTDemucs",true,()->{if(enoughRam())selectMode(2);});Button remove=action(d,"Удалить",false,()->UiMenus.confirm(this,"Удалить HTDemucs?","Другие модели останутся установленными.","Удалить",true,()->{if(editable()){if(frozenMode(2)){toast("Модель нужна для восстановления задачи");return;}if(!DemucsModel.file(this).delete())toast("Не удалось удалить модель");render();}},null,null));remove.setTextColor(appearance.danger());if(demucsSelect!=null)pair(d,demucsSelect,remove);}
         else action(d,downloadLabel(DemucsModel.SIZE,DemucsModel.remaining(this)),true,()->UiMenus.confirm(this,"HTDemucs","Осталось "+size(DemucsModel.remaining(this))+". "+(enoughRam()?"Модель экспериментальная.":"Сейчас недостаточно ОЗУ для обработки. Скачать можно, запустить — нет."),"Продолжить",false,()->begin("HTDemucs",DemucsModel.remaining(this),()->DemucsModel.download(this,stop,this::progress)),null,null));
         section("Вокал и инструментал");
         for(int i=0;i<6;i++)modelCard(ModelCatalog.ITEMS[i],selected);
@@ -107,7 +124,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
             if(e.custom())action(c,"Параметры модели",false,()->editCustom(e));
             installedActions(c,e,active);
         }
-        if(imported.isEmpty())list.addView(label("Нет импортированных моделей",13,muted,false));
+        emptyMatches=label("Нет моделей по выбранным условиям",14,muted,false);list.addView(emptyMatches);applyFilter();
         refreshLocks();
     }
     private String description(ModelCatalog.Item it){
@@ -131,8 +148,14 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         else action(c,downloadLabel(it.size,ModelDownloadStore.remaining(this,it.sha256,it.size)),true,()->begin(it.name,ModelDownloadStore.remaining(this,it.sha256,it.size),()->download(it,this::progress)));
     }
     private void installedActions(LinearLayout c,ModelStore.Entry e,boolean active){
-        if(!active)action(c,"Выбрать модель",true,()->{prefs.edit().putString("selectedModel",e.id).putInt("mode",0).apply();render();toast("Модель выбрана");});
-        action(c,"Удалить модель",false,()->UiMenus.confirm(this,"Удалить модель?",e.name+" будет удалена только с устройства.","Удалить",true,()->{if(editable()){if(frozen(e.id)){toast("Модель нужна для восстановления задачи");return;}if(!store.delete(e))toast("Не удалось удалить модель");render();}},null,null));
+        Button pick=null;if(!active)pick=action(c,"Выбрать",true,()->{prefs.edit().putString("selectedModel",e.id).putInt("mode",0).apply();render();toast("Модель выбрана");});
+        Button remove=action(c,"Удалить",false,()->UiMenus.confirm(this,"Удалить модель?",e.name+" будет удалена только с устройства.","Удалить",true,()->{if(editable()){if(frozen(e.id)){toast("Модель нужна для восстановления задачи");return;}if(!store.delete(e))toast("Не удалось удалить модель");render();}},null,null));
+        remove.setTextColor(appearance.danger());
+        if(pick!=null)pair(c,pick,remove);
+    }
+    private void pair(LinearLayout card,Button a,Button b){
+        if(getResources().getConfiguration().screenWidthDp<320||getResources().getConfiguration().fontScale*appearance.text(1)>1.30f)return;
+        card.removeView(a);card.removeView(b);LinearLayout line=row();LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-1,1);left.rightMargin=dp(8);line.addView(a,left);line.addView(b,new LinearLayout.LayoutParams(0,-1,1));gapBefore(card,line);
     }
     private void selectMode(int mode){prefs.edit().putInt("mode",mode).apply();render();toast("Режим выбран");}
     interface Work{void run()throws Exception;}
@@ -226,9 +249,9 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     }
     private EditText number(LinearLayout form,String title,String hint,String value,boolean decimal){
         form.addView(label(title,14,muted,false));EditText field=new EditText(this);
-        field.setTextColor(fg);field.setHintTextColor(muted);field.setTextSize(15);field.setSingleLine(true);
+        field.setTextColor(fg);field.setHintTextColor(muted);UiMenus.font(field,14,false);field.setSingleLine(true);
         field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(decimal?android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL:0));
-        field.setBackground(UiMenus.shape(this,UiMenus.FIELD,14,UiMenus.BORDER));field.setPadding(dp(13),dp(10),dp(13),dp(10));field.setMinHeight(dp(50));field.setHint(hint);field.setText(value);
+        editField(field);field.setHint(hint);field.setText(value);
         form.addView(field,new LinearLayout.LayoutParams(-1,-2));return field;
     }
     private void showCustomForm(String name,CustomMdx.Shape shape,String sha,ModelStore.Entry existing){
@@ -246,7 +269,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         for(int i=0;i<CustomMdx.STEMS.length;i++)options[i+1]=MainActivity.stemName(CustomMdx.STEMS[i]);
         stem.setItems(options);stem.setSelection(0);
         if(existing!=null)for(int i=0;i<CustomMdx.STEMS.length;i++)if(CustomMdx.STEMS[i].equals(existing.config.stem))stem.setSelection(i+1);
-        form.addView(stem);TextView error=label("",13,WARN,false);form.addView(error);
+        form.addView(stem);TextView error=label("",13,appearance.warning(),false);form.addView(error);
         Button save=button("Сохранить параметры",true);form.addView(save);Button cancel=button("Отмена",false);form.addView(cancel);cancel.setOnClickListener(v->cancelCustom());
         save.setOnClickListener(v->{
             try{

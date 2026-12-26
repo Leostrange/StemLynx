@@ -19,9 +19,9 @@ public final class AboutActivity extends BaseUiActivity{
     @Override public void onCreate(Bundle b){
         super.onCreate(b);try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);version=info.versionName;displayVersion=version+" ("+(Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode)+")";}catch(Exception e){version="?";displayVersion=version;}
         LinearLayout root=root();header(root,getString(R.string.about_title),getString(R.string.about_back),this::finish);
-        LinearLayout app=card(root);LinearLayout identity=row();ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_launcher);identity.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));LinearLayout labels=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);identity.addView(labels,lp);labels.addView(label("StemLynx",22,fg,true));labels.addView(label(getString(R.string.about_version,displayVersion),13,muted,false));app.addView(identity);
+        LinearLayout app=card(root);LinearLayout identity=row();ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_launcher);icon.setBackground(UiMenus.shape(this,panel,12,0));icon.setClipToOutline(true);identity.addView(icon,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout labels=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);identity.addView(labels,lp);labels.addView(label("StemLynx",22,fg,true));labels.addView(label(getString(R.string.about_version,displayVersion),13,muted,false));app.addView(identity);
         spacer(app,8);app.addView(label(getString(R.string.about_app_desc),15,fg,false));app.addView(label(getString(R.string.about_app_desc2),13,muted,false));
-        contact(app,getString(R.string.about_source_code),GithubUpdates.REPO);contact(app,getString(R.string.about_changelog),GithubUpdates.RELEASES);
+        contact(app,getString(R.string.about_source_code),GithubUpdates.REPO);
         spacer(root,14);LinearLayout developer=card(root);developer.addView(label(getString(R.string.about_developer_title),19,fg,true));developer.addView(label("Leostrange",16,fg,true));developer.addView(label(getString(R.string.about_developer_bio),14,muted,false));
         Button support=button(getString(R.string.about_buy_coffee),true);developer.addView(support);support.setOnClickListener(v->support());
         contact(developer,"GitHub · Leostrange",AboutData.CONTACTS[0]);contact(developer,getString(R.string.about_telegram_group),AboutData.CONTACTS[1]);contact(developer,AboutData.CONTACTS[2].substring(7),AboutData.CONTACTS[2]);contact(developer,AboutData.CONTACTS[3].substring(7),AboutData.CONTACTS[3]);
@@ -34,7 +34,7 @@ public final class AboutActivity extends BaseUiActivity{
         Button history=button(getString(R.string.about_changelog),false);updates.addView(history);history.setOnClickListener(v->history());
     }
     private void contact(LinearLayout parent,String text,String url){
-        LinearLayout line=row();line.setMinimumHeight(dp(48));line.setPadding(dp(6),dp(4),dp(6),dp(4));line.setBackground(UiMenus.ripple(this,panel,12,0));TextView t=label(text,14,accent,false);line.addView(t,new LinearLayout.LayoutParams(0,-2,1));line.addView(label("›",24,muted,false));line.setOnClickListener(v->open(url));parent.addView(line,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout line=row();line.setMinimumHeight(touch());line.setPadding(dp(6),dp(4),dp(6),dp(4));line.setBackground(UiMenus.ripple(this,panel,12,0));TextView t=label(text,14,accent,false);line.addView(t,new LinearLayout.LayoutParams(0,-2,1));line.addView(label("›",24,muted,false));line.setOnClickListener(v->open(url));parent.addView(line,new LinearLayout.LayoutParams(-1,-2));
     }
     private void open(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,R.string.updates_unavailable_link,Toast.LENGTH_SHORT).show();}}
     private Dialog dialog(String title,LinearLayout content){
@@ -45,7 +45,7 @@ public final class AboutActivity extends BaseUiActivity{
     private void support(){
         LinearLayout content=column();content.addView(label(getString(R.string.support_text),14,fg,false));
         String[] names={getString(R.string.support_sber),getString(R.string.support_ozon),"WebMoney"};Button[] buttons=new Button[3];
-        for(int i=0;i<3;i++){spacer(content,10);final int index=i;LinearLayout item=card(content);item.setBackground(UiMenus.shape(this,0xff243345,14,UiMenus.BORDER));item.addView(label(names[i],14,muted,true));item.addView(label(AboutData.SUPPORT[i],16,fg,true));buttons[i]=button(getString(i==2?R.string.support_copy_wallet:R.string.support_copy_number),false);item.addView(buttons[i]);
+        for(int i=0;i<3;i++){spacer(content,10);final int index=i;LinearLayout item=card(content);item.setBackground(UiMenus.shape(this,appearance.field,14,appearance.outline()));item.addView(label(names[i],14,muted,true));item.addView(label(AboutData.SUPPORT[i],16,fg,true));buttons[i]=button(getString(i==2?R.string.support_copy_wallet:R.string.support_copy_number),false);item.addView(buttons[i]);
             Runnable copy=()->{ClipboardManager cb=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("StemLynx support",AboutData.SUPPORT[index]));for(int j=0;j<3;j++)if(buttons[j]!=null)buttons[j].setText(getString(j==2?R.string.support_copy_wallet:R.string.support_copy_number));buttons[index].setText(R.string.support_copied);Toast.makeText(this,R.string.support_copied,Toast.LENGTH_SHORT).show();};
             item.setOnClickListener(v->copy.run());buttons[i].setOnClickListener(v->copy.run());
         }

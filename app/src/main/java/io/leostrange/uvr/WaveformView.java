@@ -21,7 +21,7 @@ final class WaveformView extends View {
     void update(float pos,boolean active){if(position==pos&&audible==active)return;position=pos;audible=active;invalidate();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);float w=getWidth(),h=getHeight(),mid=h/2;
-        p.setColor(0xff263445);c.drawRoundRect(0,0,w,h,UiMenus.dp(getContext(),8),UiMenus.dp(getContext(),8),p);
+        p.setColor(UiAppearance.of(getContext()).field);c.drawRoundRect(0,0,w,h,UiMenus.dp(getContext(),8),UiMenus.dp(getContext(),8),p);
         if(peaks!=null&&peaks.length>0){
             int bars=Math.max(1,Math.min(peaks.length,(int)(w/Math.max(2,UiMenus.dp(getContext(),2.5f)))));
             float step=w/bars;p.setStrokeWidth(Math.max(1,step*.62f));p.setStrokeCap(Paint.Cap.ROUND);
@@ -29,7 +29,7 @@ final class WaveformView extends View {
                 float value=0;for(int j=i*peaks.length/bars;j<(i+1)*peaks.length/bars;j++)value=Math.max(value,peaks[j]);
                 float x=(i+.5f)*step,amp=Math.max(1,value*h*.44f);p.setColor(color);p.setAlpha(audible?(x<=w*position?255:125):48);c.drawLine(x,mid-amp,x,mid+amp,p);
             }
-        }else{p.setColor(0xff435365);p.setStrokeWidth(1);c.drawLine(1,mid,w-1,mid,p);}
-        p.setColor(0xffeff5f8);p.setStrokeWidth(UiMenus.dp(getContext(),1));c.drawLine(w*position,0,w*position,h,p);
+        }else{p.setColor(UiAppearance.of(getContext()).border);p.setStrokeWidth(1);c.drawLine(1,mid,w-1,mid,p);}
+        p.setColor(UiAppearance.of(getContext()).fg);p.setStrokeWidth(UiMenus.dp(getContext(),1));c.drawLine(w*position,0,w*position,h,p);
     }
 }

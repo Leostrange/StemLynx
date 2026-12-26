@@ -27,88 +27,91 @@ public final class MixerActivity extends BaseUiActivity {
         if(b!=null){pendingId=b.getString("pendingExportId");pendingGains=b.getFloatArray("pendingExportGains");pendingFormat=b.getInt("pendingExportFormat");pendingPan=b.getFloatArray("pendingPan");pendingEq=b.getFloatArray("pendingEq");pendingParam=b.getFloatArray("pendingParam");pendingFadeIn=b.getLong("pendingFadeIn");pendingFadeOut=b.getLong("pendingFadeOut");pendingRangeStart=b.getLong("pendingRangeStart");pendingRangeEnd=b.getLong("pendingRangeEnd");pendingNormalize=b.getBoolean("pendingNormalize");pendingCompressor=b.getInt("pendingCompressor");pendingLimiter=b.getBoolean("pendingLimiter");}
         state.select(result);LinearLayout transport=card(root);TextView title=label(result.source,18,fg,true);title.setMaxLines(2);transport.addView(title);
         LinearLayout compare=row();mixMode=UiMenus.action(this,"Микс",false,false);originalMode=UiMenus.action(this,"Оригинал",false,false);
-        compare.addView(mixMode,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams cmp=new LinearLayout.LayoutParams(0,dp(44),1);cmp.leftMargin=dp(8);compare.addView(originalMode,cmp);transport.addView(compare);
+        compare.addView(mixMode,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams cmp=new LinearLayout.LayoutParams(0,-2,1);cmp.leftMargin=dp(8);compare.addView(originalMode,cmp);transport.addView(compare);
         mixMode.setOnClickListener(v->{state.compare(false);refresh();});originalMode.setOnClickListener(v->{state.compare(true);refresh();});
         comparisonInfo=label("",12,muted,false);transport.addView(comparisonInfo);
         java.io.File reference=ReferenceWave.available(result.files[0].getParentFile(),result.frames);
-        if(reference!=null){referenceWave=new WaveformView(this,0xffa4c6ff);referenceWave.setOnSeek(f->{state.seek(Math.round(f*result.frames));saveSoon();refresh();});transport.addView(referenceWave,new LinearLayout.LayoutParams(-1,dp(40)));
+        if(reference!=null){referenceWave=new WaveformView(this,appearance.light?0xff3f5eaf:0xffa4c6ff);referenceWave.setOnSeek(f->{state.seek(Math.round(f*result.frames));saveSoon();refresh();});transport.addView(referenceWave,new LinearLayout.LayoutParams(-1,dp(40)));
             waveWorker.execute(()->{try{float[] peaks=PcmMixer.peaks(reference,result.frames,256);runOnUiThread(()->{if(!isDestroyed())referenceWave.setPeaks(peaks);});}catch(Exception ignored){}});
         }
         time=label("",14,muted,false);transport.addView(time);
-        seek=new SeekBar(this);seek.setMax((int)Math.min(Integer.MAX_VALUE,result.frames*1000/44100));seek.setContentDescription("Общая перемотка");transport.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
+        seek=new SeekBar(this);seek.setMax((int)Math.min(Integer.MAX_VALUE,result.frames*1000/44100));seek.setContentDescription("Общая перемотка");seek.setProgressTintList(ColorStateList.valueOf(accent));seek.setThumbTintList(ColorStateList.valueOf(accent));transport.addView(seek,new LinearLayout.LayoutParams(-1,touch()));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){dragging=true;}
             public void onProgressChanged(SeekBar s,int p,boolean user){if(user){time.setText(format(p)+" / "+format(s.getMax()));float f=p/(float)Math.max(1,s.getMax());for(WaveformView v:waves)v.update(f,true);if(referenceWave!=null)referenceWave.update(f,true);}}
             public void onStopTrackingTouch(SeekBar s){dragging=false;state.seek(PcmMixer.toFrame(s.getProgress(),result.frames));saveSoon();refresh();}
         });
         LinearLayout controls=row();TextView back=UiMenus.action(this,"−10 с",false,false),forward=UiMenus.action(this,"+10 с",false,false);play=button("▶  Играть",true);
-        controls.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));LinearLayout.LayoutParams center=new LinearLayout.LayoutParams(0,dp(48),2);center.leftMargin=dp(8);center.rightMargin=dp(8);controls.addView(play,center);controls.addView(forward,new LinearLayout.LayoutParams(0,dp(48),1));transport.addView(controls);
+        controls.addView(back,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams center=new LinearLayout.LayoutParams(0,-2,2);center.leftMargin=dp(8);center.rightMargin=dp(8);controls.addView(play,center);controls.addView(forward,new LinearLayout.LayoutParams(0,-2,1));transport.addView(controls);
         play.setOnClickListener(v->toggle());back.setOnClickListener(v->jump(-10));forward.setOnClickListener(v->jump(10));
         spacer(transport,8);LinearLayout meterRow=row();meterText=label("Пик: —",13,muted,false);meterRow.addView(meterText,new LinearLayout.LayoutParams(0,-2,1));TextView resetMeter=UiMenus.action(this,"Сброс",false,false);meterRow.addView(resetMeter);transport.addView(meterRow);resetMeter.setOnClickListener(v->{state.clearMeter();refresh();});
-        meterBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meterBar.setMax(60);meterBar.setContentDescription("Пиковый уровень после мастер-эффектов, до ограничения PCM16");transport.addView(meterBar,new LinearLayout.LayoutParams(-1,dp(10)));
-        TextView spectrumToggle=UiMenus.action(this,"Спектр  ›",false,false);transport.addView(spectrumToggle);
-        LinearLayout spectrumPanel=column();spectrumPanel.setVisibility(View.GONE);transport.addView(spectrumPanel);
-        SpectrumView spectrumView=new SpectrumView(this);spectrumPanel.addView(spectrumView,new LinearLayout.LayoutParams(-1,dp(150)));
+        meterBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meterBar.setMax(60);meterBar.setContentDescription("Пиковый уровень после мастер-эффектов, до ограничения PCM16");gapBefore(transport,meterBar);meterBar.getLayoutParams().height=dp(6);
+        TextView spectrumToggle=UiMenus.action(this,"Спектр  ›",false,false);gapBefore(transport,spectrumToggle);
+        LinearLayout spectrumPanel=column();spectrumPanel.setVisibility(View.GONE);gapBefore(transport,spectrumPanel);
+        SpectrumView spectrumView=new SpectrumView(this);spectrumPanel.addView(spectrumView,new LinearLayout.LayoutParams(-1,Math.max(dp(130),touch()*2)));
         spectrumPanel.addView(label("40 Гц – 20 кГц · уровень по частотам, dBFS",12,muted,false));
         spectrum=new SpectrumController(this,result.id,spectrumView);
         spectrumToggle.setOnClickListener(v->{boolean open=spectrumPanel.getVisibility()!=View.VISIBLE;spectrumPanel.setVisibility(open?View.VISIBLE:View.GONE);spectrumToggle.setText(open?"Спектр  ⌄":"Спектр  ›");spectrum.expanded(open);});
 
         spacer(transport,8);LinearLayout loopRow=row();TextView a=UiMenus.action(this,"Начало",false,false),z=UiMenus.action(this,"Конец",false,false);loopToggle=UiMenus.action(this,"Повтор",false,false);
-        for(TextView v:new TextView[]{a,z,loopToggle}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1);lp.leftMargin=dp(3);lp.rightMargin=dp(3);loopRow.addView(v,lp);}transport.addView(loopRow);
+        for(TextView v:new TextView[]{a,z,loopToggle}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(3);lp.rightMargin=dp(3);loopRow.addView(v,lp);}transport.addView(loopRow);
         loopLabel=label("",12,muted,false);transport.addView(loopLabel);
         a.setOnClickListener(v->markLoop(true));z.setOnClickListener(v->markLoop(false));loopToggle.setOnClickListener(v->{if(!state.toggleLoop())Toast.makeText(this,"Фрагмент должен быть не короче 0,25 с",Toast.LENGTH_SHORT).show();saveSoon();refresh();});
-        TextView fades=UiMenus.action(this,"Плавное начало и конец  ›",false,false);transport.addView(fades);LinearLayout fadesPanel=column();fadesPanel.setVisibility(View.GONE);transport.addView(fadesPanel);
-        fades.setOnClickListener(v->fadesPanel.setVisibility(fadesPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        LinearLayout extra=column();LinearLayout effectsCard=card(extra);effectsCard.addView(label("Эффекты микса",18,fg,true));
+        TextView fades=UiMenus.action(this,"Плавное начало и конец  ›",false,false);gapBefore(effectsCard,fades);LinearLayout fadesPanel=column();fadesPanel.setVisibility(View.GONE);gapBefore(effectsCard,fadesPanel);
+        fades.setOnClickListener(v->togglePanel(fades,fadesPanel,"Плавное начало и конец"));
         fadesPanel.addView(label("Нарастание",13,muted,false));fadeInField=new DropdownField(this);fadeInField.setItems(FADE_LABELS);fadesPanel.addView(fadeInField);
         fadesPanel.addView(label("Затухание",13,muted,false));fadeOutField=new DropdownField(this);fadeOutField.setItems(FADE_LABELS);fadesPanel.addView(fadeOutField);
         fadeInField.setOnSelectionChanged(i->{state.fades(FADE_FRAMES[i],FADE_FRAMES[fadeOutField.getSelectedItemPosition()]);saveSoon();});fadeOutField.setOnSelectionChanged(i->{state.fades(FADE_FRAMES[fadeInField.getSelectedItemPosition()],FADE_FRAMES[i]);saveSoon();});
-        masterButton=UiMenus.action(this,"Мастер-эффекты  ›",false,false);transport.addView(masterButton);
-        LinearLayout masterPanel=column();masterPanel.setVisibility(View.GONE);transport.addView(masterPanel);
-        masterButton.setOnClickListener(v->masterPanel.setVisibility(masterPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        masterButton=UiMenus.action(this,"Мастер-эффекты  ›",false,false);gapBefore(effectsCard,masterButton);
+        LinearLayout masterPanel=column();masterPanel.setVisibility(View.GONE);gapBefore(effectsCard,masterPanel);
+        masterButton.setOnClickListener(v->{masterExpanded=masterPanel.getVisibility()!=View.VISIBLE;masterPanel.setVisibility(masterExpanded?View.VISIBLE:View.GONE);refresh();});
         masterPanel.addView(label("Компрессор",13,muted,false));compressorField=new DropdownField(this);compressorField.setItems(new String[]{"Выключен","Мягкий · 2:1, −12 дБ","Средний · 3:1, −18 дБ","Сильный · 4:1, −24 дБ"});masterPanel.addView(compressorField);
         masterPanel.addView(label("Снижает разницу между тихими и громкими участками.",12,muted,false));
-        limiterBox=new CheckBox(this);limiterBox.setText("Лимитер · −1 dBFS");limiterBox.setTextColor(fg);limiterBox.setButtonTintList(ColorStateList.valueOf(accent));masterPanel.addView(limiterBox);
+        limiterBox=new CheckBox(this);limiterBox.setText("Лимитер · −1 dBFS");limiterBox.setTextColor(fg);UiMenus.font(limiterBox,14,false);limiterBox.setMinHeight(touch());limiterBox.setButtonTintList(ColorStateList.valueOf(accent));masterPanel.addView(limiterBox);
         masterPanel.addView(label("Ограничивает пики микса. Не меняет исходные дорожки.",12,muted,false));
         compressorField.setOnSelectionChanged(i->{if(!syncMaster){state.master(i,limiterBox.isChecked());saveSoon();refresh();}});
         limiterBox.setOnCheckedChangeListener((v,checked)->{if(!syncMaster){state.master(compressorField.getSelectedItemPosition(),checked);saveSoon();refresh();}});
-        LinearLayout memory=row();TextView saveMaster=UiMenus.action(this,"Сохранить пресет",false,false),loadMaster=UiMenus.action(this,"Применить",false,false);memory.addView(saveMaster,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(0,dp(44),1);ml.leftMargin=dp(8);memory.addView(loadMaster,ml);masterPanel.addView(memory);
+        LinearLayout memory=row();TextView saveMaster=UiMenus.action(this,"Сохранить пресет",false,false),loadMaster=UiMenus.action(this,"Применить",false,false);memory.addView(saveMaster,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(0,-2,1);ml.leftMargin=dp(8);memory.addView(loadMaster,ml);gapBefore(masterPanel,memory);
         saveMaster.setOnClickListener(v->{MixerState.Snapshot s=state.snapshot();AppSettings.prefs(this).edit().putInt("masterPresetCompressor",s.compressor).putBoolean("masterPresetLimiter",s.limiter).apply();Toast.makeText(this,"Мастер-пресет сохранён",Toast.LENGTH_SHORT).show();});
         loadMaster.setOnClickListener(v->{android.content.SharedPreferences prefs=AppSettings.prefs(this);if(!prefs.contains("masterPresetCompressor")){Toast.makeText(this,"Сначала сохраните пресет",Toast.LENGTH_SHORT).show();return;}state.master(Math.max(0,Math.min(3,prefs.getInt("masterPresetCompressor",0))),prefs.getBoolean("masterPresetLimiter",false));saveSoon();refresh();});
-        presetControls(transport);
-        problem=label("",13,0xffffa7a7,false);problem.setVisibility(View.GONE);transport.addView(problem);
-        format=new DropdownField(this);format.setItems(ExportFormat.labels());format.setSelection(AppSettings.index(AppSettings.prefs(this),"exportFormat",0,ExportFormat.values().length));transport.addView(format);format.setOnSelectionChanged(i->AppSettings.prefs(this).edit().putInt("exportFormat",i).apply());
-        TextView exportOptions=UiMenus.action(this,"Параметры экспорта  ›",false,false);transport.addView(exportOptions);LinearLayout exportPanel=column();exportPanel.setVisibility(View.GONE);transport.addView(exportPanel);exportOptions.setOnClickListener(v->exportPanel.setVisibility(exportPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        presetControls(effectsCard);
+        spacer(extra,12);LinearLayout exportCard=card(extra);exportCard.addView(label("Экспорт",18,fg,true));
+        problem=label("",13,appearance.danger(),false);problem.setVisibility(View.GONE);exportCard.addView(problem);
+        format=new DropdownField(this);format.setItems(ExportFormat.labels());format.setSelection(AppSettings.index(AppSettings.prefs(this),"exportFormat",0,ExportFormat.values().length));gapBefore(exportCard,format);format.setOnSelectionChanged(i->AppSettings.prefs(this).edit().putInt("exportFormat",i).apply());
+        TextView exportOptions=UiMenus.action(this,"Параметры экспорта  ›",false,false);gapBefore(exportCard,exportOptions);LinearLayout exportPanel=column();exportPanel.setVisibility(View.GONE);gapBefore(exportCard,exportPanel);exportOptions.setOnClickListener(v->togglePanel(exportOptions,exportPanel,"Параметры экспорта"));
         rangeScope=new DropdownField(this);rangeScope.setItems(new String[]{"Весь микс","Отмеченный фрагмент"});exportPanel.addView(rangeScope);rangeScope.setOnSelectionChanged(i->refresh());
-        normalizeBox=new CheckBox(this);normalizeBox.setText("Пиковая нормализация −1 dBFS");normalizeBox.setTextColor(fg);normalizeBox.setButtonTintList(ColorStateList.valueOf(accent));exportPanel.addView(normalizeBox);
+        normalizeBox=new CheckBox(this);normalizeBox.setText("Пиковая нормализация −1 dBFS");normalizeBox.setTextColor(fg);UiMenus.font(normalizeBox,14,false);normalizeBox.setMinHeight(touch());normalizeBox.setButtonTintList(ColorStateList.valueOf(accent));exportPanel.addView(normalizeBox);
         exportPanel.addView(label("До +12 дБ усиления. Дополнительный проход анализа. Затухание сохраняет исходную шкалу времени.",12,muted,false));
-        exportButton=button("Экспортировать микс",false);transport.addView(exportButton);
+        exportButton=button("Экспортировать микс",true);exportCard.addView(exportButton);
         exportButton.setOnClickListener(v->chooseMixExport());
-        transport.addView(label("Экспорт с текущими эффектами, Mute и Solo. Повтор не влияет на экспорт.",12,muted,false));
-        exportMessage=label("",13,muted,false);transport.addView(exportMessage);exportMessage.setVisibility(View.GONE);
-        exportProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);exportProgress.setMax(100);transport.addView(exportProgress,new LinearLayout.LayoutParams(-1,dp(12)));exportProgress.setVisibility(View.GONE);
-        exportCancel=button("Отменить экспорт",false);transport.addView(exportCancel);exportCancel.setVisibility(View.GONE);
+        exportCard.addView(label("Экспорт с текущими эффектами, Mute и Solo. Повтор не влияет на экспорт.",12,muted,false));
+        exportMessage=label("",13,muted,false);exportCard.addView(exportMessage);exportMessage.setVisibility(View.GONE);
+        exportProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);exportProgress.setMax(100);exportCard.addView(exportProgress,new LinearLayout.LayoutParams(-1,dp(12)));exportProgress.setVisibility(View.GONE);
+        exportCancel=button("Отменить экспорт",false);exportCard.addView(exportCancel);exportCancel.setVisibility(View.GONE);
         exportCancel.setOnClickListener(v->{MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();MixExportState.INSTANCE.cancel(e.token);refresh();});
         spacer(root,14);LinearLayout heading=row();heading.addView(label("Дорожки",20,fg,true),new LinearLayout.LayoutParams(0,-2,1));TextView reset=UiMenus.action(this,"Сбросить",false,false);heading.addView(reset);reset.setOnClickListener(v->{state.reset();saveSoon();refresh();});root.addView(heading);spacer(root,8);
-        int[] colors={0xff60e7be,0xff8da8ff,0xffffb578,0xffcda0ff};
+        int[] colors=appearance.light?new int[]{accent,0xff3f5eaf,0xffa65311,0xff8151a9}:new int[]{accent,0xff8da8ff,0xffffb578,0xffcda0ff};
         for(int i=0;i<result.stems.length;i++){
             int index=i,color=colors[i];LinearLayout track=card(root);LinearLayout line=row();TextView name=label(MainActivity.stemName(result.stems[i]),17,color,true);line.addView(name,new LinearLayout.LayoutParams(0,-2,1));
             TextView m=UiMenus.action(this,"M",false,false),s=UiMenus.action(this,"S",false,false);m.setContentDescription("Mute · "+name.getText());s.setContentDescription("Solo · "+name.getText());m.setPadding(dp(8),0,dp(8),0);s.setPadding(dp(8),0,dp(8),0);
-            LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(dp(42),dp(44));mlp.rightMargin=dp(6);line.addView(m,mlp);line.addView(s,new LinearLayout.LayoutParams(dp(42),dp(44)));track.addView(line);mutes.add(m);solos.add(s);
+            LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(touch(),-2);mlp.rightMargin=dp(6);line.addView(m,mlp);line.addView(s,new LinearLayout.LayoutParams(touch(),-2));track.addView(line);mutes.add(m);solos.add(s);
             m.setOnClickListener(v->{state.toggleMute(index);saveSoon();refresh();});s.setOnClickListener(v->{state.toggleSolo(index);saveSoon();refresh();});
-            WaveformView wave=new WaveformView(this,color);track.addView(wave,new LinearLayout.LayoutParams(-1,dp(52)));waves.add(wave);wave.setOnSeek(f->{state.seek(Math.round(f*result.frames));saveSoon();refresh();});
-            LinearLayout volume=row();TextView percent=label("100%",13,muted,true);percent.setGravity(android.view.Gravity.END|android.view.Gravity.CENTER_VERTICAL);SeekBar level=new SeekBar(this);level.setMax(100);level.setContentDescription("Громкость · "+name.getText());level.setProgressTintList(ColorStateList.valueOf(color));level.setThumbTintList(ColorStateList.valueOf(color));volume.addView(level,new LinearLayout.LayoutParams(0,dp(48),1));volume.addView(percent,new LinearLayout.LayoutParams(dp(54),-2));track.addView(volume);levels.add(level);values.add(percent);
+            WaveformView wave=new WaveformView(this,color);gapBefore(track,wave);wave.getLayoutParams().height=Math.max(touch(),dp(44));waves.add(wave);wave.setOnSeek(f->{state.seek(Math.round(f*result.frames));saveSoon();refresh();});
+            LinearLayout volume=row();TextView percent=label("100%",13,muted,true);percent.setGravity(android.view.Gravity.END|android.view.Gravity.CENTER_VERTICAL);SeekBar level=new SeekBar(this);level.setMax(100);level.setContentDescription("Громкость · "+name.getText());level.setProgressTintList(ColorStateList.valueOf(color));level.setThumbTintList(ColorStateList.valueOf(color));volume.addView(level,new LinearLayout.LayoutParams(0,touch(),1));volume.addView(percent,new LinearLayout.LayoutParams(-2,-2));track.addView(volume);levels.add(level);values.add(percent);
             level.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){if(user){state.volume(index,p/100f);saveSoon();values.get(index).setText(p+"%");}}});
-            TextView effects=UiMenus.action(this,"Эквалайзер и баланс  ›",false,false);track.addView(effects);LinearLayout controlsFx=column();controlsFx.setVisibility(View.GONE);track.addView(controlsFx);effects.setOnClickListener(v->controlsFx.setVisibility(controlsFx.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+            TextView effects=UiMenus.action(this,"Эквалайзер и баланс  ›",false,false);gapBefore(track,effects);LinearLayout controlsFx=column();controlsFx.setVisibility(View.GONE);gapBefore(track,controlsFx);effects.setOnClickListener(v->togglePanel(effects,controlsFx,"Эквалайзер и баланс"));
             effectControl(controlsFx,index,-1,"Баланс L / R",color);effectControl(controlsFx,index,0,"Низкие · 200 Гц",color);effectControl(controlsFx,index,1,"Средние · 1 кГц",color);effectControl(controlsFx,index,2,"Высокие · 5 кГц",color);
-            TextView paramToggle=UiMenus.action(this,"Параметрические полосы  ›",false,false);controlsFx.addView(paramToggle);LinearLayout paramPanel=column();paramPanel.setVisibility(View.GONE);controlsFx.addView(paramPanel);
-            paramToggle.setOnClickListener(v->paramPanel.setVisibility(paramPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
-            for(int band=0;band<2;band++){paramPanel.addView(label("Полоса "+(band+1),14,fg,true));paramControl(paramPanel,index,band*3,"Усиление",color);paramControl(paramPanel,index,band*3+1,"Частота",color);paramControl(paramPanel,index,band*3+2,"Добротность Q",color);}
+            TextView paramToggle=UiMenus.action(this,"Параметрические полосы  ›",false,false);gapBefore(controlsFx,paramToggle);LinearLayout paramPanel=column();paramPanel.setVisibility(View.GONE);gapBefore(controlsFx,paramPanel);
+            paramToggle.setOnClickListener(v->togglePanel(paramToggle,paramPanel,"Параметрические полосы"));
+            for(int band=0;band<2;band++){if(band>0)spacer(paramPanel,10);paramPanel.addView(label("Полоса "+(band+1),14,fg,true));paramControl(paramPanel,index,band*3,"Усиление",color);paramControl(paramPanel,index,band*3+1,"Частота",color);paramControl(paramPanel,index,band*3+2,"Добротность Q",color);}
 
             spacer(root,10);waveWorker.execute(()->{try{float[] peaks=PcmMixer.peaks(result.files[index],result.frames,256);runOnUiThread(()->{if(!isDestroyed())wave.setPeaks(peaks);});}catch(Exception ignored){}});
         }
-        root.addView(label("M — заглушить  ·  S — соло",13,muted,false));
+        root.addView(label("M — заглушить  ·  S — соло",13,muted,false));spacer(root,12);root.addView(extra,new LinearLayout.LayoutParams(-1,-2));
         refresh();
     }
+    private void togglePanel(TextView control,LinearLayout content,String title){boolean open=content.getVisibility()!=View.VISIBLE;content.setVisibility(open?View.VISIBLE:View.GONE);control.setText(title+(open?"  ⌄":"  ›"));}
     private void chooseMixExport(){
         if(result==null||new JobStore(this).state().busy()||MixExportState.INSTANCE.snapshot().busy)return;
         MixerState.Snapshot s=state.snapshot();if(!result.id.equals(s.id))return;
@@ -134,7 +137,7 @@ public final class MixerActivity extends BaseUiActivity {
     private String effectText(int band,int v){return band<0?(v==0?"Центр":(v<0?"L ":"R ")+Math.abs(v)+"%"):(v>0?"+":"")+v+" дБ";}
     private void effectControl(LinearLayout parent,int track,int band,String title,int color){
         LinearLayout row=row();row.addView(label(title,13,muted,false),new LinearLayout.LayoutParams(0,-2,1));TextView value=label("",13,fg,true);row.addView(value);parent.addView(row);
-        int middle=band<0?100:12;SeekBar slider=new SeekBar(this);slider.setMax(middle*2);slider.setProgress(middle);slider.setContentDescription(title);slider.setProgressTintList(ColorStateList.valueOf(color));slider.setThumbTintList(ColorStateList.valueOf(color));parent.addView(slider,new LinearLayout.LayoutParams(-1,dp(44)));
+        int middle=band<0?100:12;SeekBar slider=new SeekBar(this);slider.setMax(middle*2);slider.setProgress(middle);slider.setContentDescription(title);slider.setProgressTintList(ColorStateList.valueOf(color));slider.setThumbTintList(ColorStateList.valueOf(color));parent.addView(slider,new LinearLayout.LayoutParams(-1,touch()));
         effectSliders.add(slider);effectValues.add(value);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int progress,boolean user){if(user){int v=progress-middle;if(band<0)state.pan(track,v/100f);else state.eq(track,band,v);value.setText(effectText(band,v));saveSoon();}}});
     }
@@ -143,22 +146,23 @@ public final class MixerActivity extends BaseUiActivity {
     }
     private void paramControl(LinearLayout parent,int track,int index,String name,int color){
         LinearLayout row=row();row.addView(label(name,13,muted,false),new LinearLayout.LayoutParams(0,-2,1));TextView value=label("",13,fg,true);row.addView(value);parent.addView(row);
-        int kind=index%3,offset=kind==0?12:0;SeekBar slider=new SeekBar(this);slider.setMax(kind==0?24:kind==1?ParametricEq.FREQUENCIES.length-1:ParametricEq.Q.length-1);slider.setContentDescription(name);slider.setProgressTintList(ColorStateList.valueOf(color));slider.setThumbTintList(ColorStateList.valueOf(color));parent.addView(slider,new LinearLayout.LayoutParams(-1,dp(42)));paramSliders.add(slider);paramValues.add(value);
+        int kind=index%3,offset=kind==0?12:0;SeekBar slider=new SeekBar(this);slider.setMax(kind==0?24:kind==1?ParametricEq.FREQUENCIES.length-1:ParametricEq.Q.length-1);slider.setContentDescription(name);slider.setProgressTintList(ColorStateList.valueOf(color));slider.setThumbTintList(ColorStateList.valueOf(color));parent.addView(slider,new LinearLayout.LayoutParams(-1,touch()));paramSliders.add(slider);paramValues.add(value);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int progress,boolean user){if(user){int v=progress-offset;state.param(track,index,v);value.setText(paramText(index,v));saveSoon();}}});
     }
+    private TextView presetApply,presetRemove;private boolean masterExpanded;
     private void updatePresetList(){
-        visiblePresets=presetLibrary.matching(result.stems);List<String> names=new ArrayList<>();for(EffectPresetLibrary.Entry e:visiblePresets)names.add(e.name);if(names.isEmpty())names.add("Нет сохранённых пресетов");presetField.setItems(names);presetField.setEnabled(!visiblePresets.isEmpty());
+        visiblePresets=presetLibrary.matching(result.stems);List<String> names=new ArrayList<>();for(EffectPresetLibrary.Entry e:visiblePresets)names.add(e.name);if(names.isEmpty())names.add("Нет сохранённых пресетов");presetField.setItems(names);presetField.setEnabled(!visiblePresets.isEmpty());if(presetApply!=null)enabled(presetApply,!visiblePresets.isEmpty());if(presetRemove!=null)enabled(presetRemove,!visiblePresets.isEmpty());
     }
     private void storePresetLibrary(){AppSettings.prefs(this).edit().putString("effectPresetsV1",presetLibrary.encode()).apply();}
     private void presetControls(LinearLayout parent){
-        TextView toggle=UiMenus.action(this,"Библиотека эффектов  ›",false,false);parent.addView(toggle);LinearLayout panel=column();panel.setVisibility(View.GONE);parent.addView(panel);toggle.setOnClickListener(v->panel.setVisibility(panel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        TextView toggle=UiMenus.action(this,"Библиотека эффектов  ›",false,false);gapBefore(parent,toggle);LinearLayout panel=column();panel.setVisibility(View.GONE);gapBefore(parent,panel);toggle.setOnClickListener(v->togglePanel(toggle,panel,"Библиотека эффектов"));
         panel.addView(label("EQ, баланс, затухание и мастер-эффекты. Громкость, Mute, Solo и позиция не меняются.",12,muted,false));
         presetLibrary=EffectPresetLibrary.decode(AppSettings.prefs(this).getString("effectPresetsV1",""));presetField=new DropdownField(this);panel.addView(presetField);updatePresetList();
-        LinearLayout actions=row();TextView apply=UiMenus.action(this,"Применить",false,false),remove=UiMenus.action(this,"Удалить",false,false);actions.addView(apply,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1);lp.leftMargin=dp(8);actions.addView(remove,lp);panel.addView(actions);
+        LinearLayout actions=row();TextView apply=UiMenus.action(this,"Применить",false,false),remove=UiMenus.action(this,"Удалить",false,false);actions.addView(apply,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(8);actions.addView(remove,lp);gapBefore(panel,actions);presetApply=apply;presetRemove=remove;enabled(apply,!visiblePresets.isEmpty());enabled(remove,!visiblePresets.isEmpty());
         apply.setOnClickListener(v->{int pos=presetField.getSelectedItemPosition();if(pos>=0&&pos<visiblePresets.size()){state.applyEffects(visiblePresets.get(pos).spec);saveSoon();refresh();}});
-        remove.setOnClickListener(v->{int pos=presetField.getSelectedItemPosition();if(pos<0||pos>=visiblePresets.size())return;EffectPresetLibrary.Entry entry=visiblePresets.get(pos);new android.app.AlertDialog.Builder(this).setMessage("Удалить пресет «"+entry.name+"»?").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,w)->{presetLibrary.remove(entry);storePresetLibrary();updatePresetList();}).show();});
-        EditText name=new EditText(this);name.setSingleLine(true);name.setHint("Название нового пресета");name.setTextColor(fg);name.setHintTextColor(muted);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(48)});panel.addView(name);
-        TextView save=UiMenus.action(this,"Сохранить новый пресет",false,false);panel.addView(save);save.setOnClickListener(v->{try{presetLibrary.add(new EffectPresetLibrary.Entry(name.getText().toString(),result.stems,state.snapshot().spec()));storePresetLibrary();updatePresetList();presetField.setSelection(visiblePresets.size()-1);name.setText("");Toast.makeText(this,"Пресет сохранён",Toast.LENGTH_SHORT).show();}catch(IllegalArgumentException e){Toast.makeText(this,"Укажите уникальное название (до 24 пресетов)",Toast.LENGTH_LONG).show();}});
+        remove.setOnClickListener(v->{int pos=presetField.getSelectedItemPosition();if(pos<0||pos>=visiblePresets.size())return;EffectPresetLibrary.Entry entry=visiblePresets.get(pos);UiMenus.confirm(this,"Удалить пресет?","«"+entry.name+"»","Удалить",true,()->{presetLibrary.remove(entry);storePresetLibrary();updatePresetList();},null,null);});
+        EditText name=new EditText(this);name.setSingleLine(true);name.setHint("Название нового пресета");name.setTextColor(fg);name.setHintTextColor(muted);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(48)});editField(name);gapBefore(panel,name);
+        TextView save=UiMenus.action(this,"Сохранить новый пресет",false,false);gapBefore(panel,save);save.setOnClickListener(v->{try{presetLibrary.add(new EffectPresetLibrary.Entry(name.getText().toString(),result.stems,state.snapshot().spec()));storePresetLibrary();updatePresetList();presetField.setSelection(visiblePresets.size()-1);name.setText("");Toast.makeText(this,"Пресет сохранён",Toast.LENGTH_SHORT).show();}catch(IllegalArgumentException e){Toast.makeText(this,"Укажите уникальное название (до 24 пресетов)",Toast.LENGTH_LONG).show();}});
     }
     private void toggle(){
         if(result==null||new JobStore(this).state().busy())return;
@@ -167,7 +171,7 @@ public final class MixerActivity extends BaseUiActivity {
     }
     private void jump(int seconds){MixerState.Snapshot s=state.snapshot();state.seek(s.position+seconds*44100L);saveSoon();refresh();}
     private String format(long ms){long sec=ms/1000;return String.format(Locale.ROOT,"%d:%02d",sec/60,sec%60);}
-    private void highlight(TextView t,boolean on){if(t.isSelected()==on)return;t.setBackground(UiMenus.ripple(this,on?accent:0xff2a384a,10,0));t.setTextColor(on?bg:fg);t.setSelected(on);}
+    private void highlight(TextView t,boolean on){if(t.isSelected()==on)return;t.setBackground(UiMenus.ripple(this,on?accent:appearance.button,10,0));t.setTextColor(on?appearance.onAccent:fg);t.setSelected(on);}
     private void refresh(){
         if(result==null||play==null)return;MixerState.Snapshot s=state.snapshot();if(!result.id.equals(s.id)){finish();return;}
         JobStore jobs=new JobStore(this);JobStore.Result latest=jobs.result();if(latest==null||!result.id.equals(latest.id)){finish();return;}
@@ -181,8 +185,8 @@ public final class MixerActivity extends BaseUiActivity {
         highlight(mixMode,!s.original);highlight(originalMode,s.original);enabled(originalMode,s.referenceAvailable);
         comparisonInfo.setText(s.referenceAvailable?(s.original?"Оригинал · громкости дорожек не применяются":"Микс · текущие настройки дорожек"):"Оригинал недоступен. Разделите файл заново с включённым сохранением оригинала.");
         syncMaster=true;try{if(compressorField.getSelectedItemPosition()!=s.compressor)compressorField.setSelection(s.compressor);if(limiterBox.isChecked()!=s.limiter)limiterBox.setChecked(s.limiter);}finally{syncMaster=false;}
-        masterButton.setText("Мастер-эффекты"+(s.compressor!=0||s.limiter?" · включены":"")+"  ›");
-        double db=PeakMeter.db(s.peak);meterBar.setProgress((int)Math.round(Math.max(0,Math.min(60,db+60))));int meterColor=s.clipped>0?0xffff8181:accent;meterBar.setProgressTintList(ColorStateList.valueOf(meterColor));meterText.setTextColor(s.clipped>0?meterColor:muted);meterText.setText("Пик: "+(s.peak<=0?"−∞":String.format(Locale.ROOT,"%.1f",db))+" dBFS"+(s.clipped>0?" · перегруз":""));
+        masterButton.setText("Мастер-эффекты"+(s.compressor!=0||s.limiter?" · включены":"")+(masterExpanded?"  ⌄":"  ›"));
+        double db=PeakMeter.db(s.peak);meterBar.setProgress((int)Math.round(Math.max(0,Math.min(60,db+60))));int meterColor=s.clipped>0?appearance.danger():accent;meterBar.setProgressTintList(ColorStateList.valueOf(meterColor));meterText.setTextColor(s.clipped>0?meterColor:muted);meterText.setText("Пик: "+(s.peak<=0?"−∞":String.format(Locale.ROOT,"%.1f",db))+" dBFS"+(s.clipped>0?" · перегруз":""));
         highlight(loopToggle,s.loop);loopLabel.setText("Фрагмент: "+format(s.loopStart*1000/44100)+" — "+format(s.loopEnd*1000/44100)+(s.loop?" · повтор включён":""));
         int fi=fadeIndex(s.fadeIn),fo=fadeIndex(s.fadeOut);if(fadeInField.getSelectedItemPosition()!=fi)fadeInField.setSelection(fi);if(fadeOutField.getSelectedItemPosition()!=fo)fadeOutField.setSelection(fo);
         for(int i=0;i<s.pan.length;i++){for(int k=0;k<4;k++){int v=k==0?Math.round(s.pan[i]*100):Math.round(s.eq[i*3+k-1]),mid=k==0?100:12,idx=i*4+k;SeekBar bar=effectSliders.get(idx);if(bar.getProgress()!=v+mid)bar.setProgress(v+mid);effectValues.get(idx).setText(effectText(k-1,v));}}

@@ -15,7 +15,8 @@ public final class SettingsActivity extends BaseUiActivity {
         super.onCreate(b);prefs=AppSettings.prefs(this);jobs=new JobStore(this);
         LinearLayout root=root();header(root,"Настройки","‹  Назад",this::finish);
         lockInfo=label("",13,accent,false);root.addView(lockInfo);lockInfo.setVisibility(View.GONE);
-        LinearLayout engine=card(root);engine.addView(label("Разделение",19,fg,true));
+        Button custom=button("Кастомизация  ›",false);root.addView(custom);custom.setOnClickListener(v->startActivity(new Intent(this,CustomizationActivity.class)));spacer(root,12);
+        LinearLayout engine=card(root);engine.addView(label("Разделение",18,fg,true));
         engine.addView(label("Режим",14,muted,false));mode=new DropdownField(this);mode.setItems(AppSettings.MODES);mode.setSelection(AppSettings.mode(prefs));engine.addView(mode);
         mode.setOnSelectionChanged(i->{prefs.edit().putInt("mode",i).apply();updateQuality();updateCompute();refreshModel();refresh();});
         spacer(engine,10);engine.addView(label("Качество",14,muted,false));quality=new DropdownField(this);quality.setItems(AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));engine.addView(quality);
@@ -24,24 +25,26 @@ public final class SettingsActivity extends BaseUiActivity {
         cleanupPanel=column();cleanupPanel.addView(label("Очистка остаточного вокала",14,muted,false));
         cleanup=new DropdownField(this);cleanup.setItems(AppSettings.CLEANUP);cleanup.setSelection(AppSettings.cleanup(prefs));cleanupPanel.addView(cleanup);
         cleanup.setOnSelectionChanged(i->prefs.edit().putInt("cleanup",i).apply());
-        cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная плавно меняет коррекцию и защищает пики по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);spacer(engine,8);
-        engine.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));engine.addView(threads);
+        cleanupInfo=label("Повторный анализ инструментала той же моделью. 35/70% — доля коррекции. Адаптивная плавно меняет коррекцию и защищает пики по энергии и согласованности сигнала. Медленнее; возможно ослабление инструментов.",12,muted,false);cleanupPanel.addView(cleanupInfo);engine.addView(cleanupPanel);
+        spacer(root,12);LinearLayout performance=card(root);performance.addView(label("Производительность",18,fg,true));
+        performance.addView(label("Потоки CPU",14,muted,false));threads=new DropdownField(this);threads.setItems(AppSettings.THREADS);threads.setSelection(AppSettings.threadIndex(prefs));performance.addView(threads);
         threads.setOnSelectionChanged(i->{prefs.edit().putInt("threadIndex",CpuProfile.savedThreadIndex(i,AppSettings.mode(prefs)>=2)).apply();updateComputeInfo();});
-        threadInfo=label("",12,muted,false);engine.addView(threadInfo);
-        spacer(engine,8);engine.addView(label("Профиль ресурсов",14,muted,false));resource=new DropdownField(this);resource.setItems(CpuProfile.RESOURCES);resource.setSelection(AppSettings.resource(prefs));engine.addView(resource);
+        threadInfo=label("",12,muted,false);performance.addView(threadInfo);
+        spacer(performance,8);performance.addView(label("Профиль ресурсов",14,muted,false));resource=new DropdownField(this);resource.setItems(CpuProfile.RESOURCES);resource.setSelection(AppSettings.resource(prefs));performance.addView(resource);
         resource.setOnSelectionChanged(i->{prefs.edit().putInt("resourceProfile",i).apply();updateComputeInfo();refresh();});
-        engine.addView(label("Экономный ограничивает вычисления одним потоком, не меняя модель и качество. Возможна более медленная обработка.",12,muted,false));
-        spacer(engine,10);backendPanel=column();backendPanel.addView(label("Вычислительный профиль",14,muted,false));
+        performance.addView(label("Экономный ограничивает вычисления одним потоком, не меняя модель и качество. Возможна более медленная обработка.",12,muted,false));
+        spacer(performance,10);backendPanel=column();backendPanel.addView(label("Вычислительный профиль",14,muted,false));
         backend=new DropdownField(this);backend.setItems(AppSettings.BACKENDS);backend.setSelection(AppSettings.backend(prefs));backendPanel.addView(backend);
         backend.setOnSelectionChanged(i->{prefs.edit().putInt("backend",i).apply();updateComputeInfo();});
-        backendInfo=label("",12,muted,false);backendPanel.addView(backendInfo);engine.addView(backendPanel);updateCompute();
-        Switch reference=new Switch(this);reference.setText("Сохранять оригинал для сравнения A/B");reference.setTextColor(fg);reference.setChecked(prefs.getBoolean("keepReference",true));reference.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("keepReference",checked).apply());engine.addView(reference);
-        engine.addView(label("Дополнительная стереодорожка WAV. При нехватке места сравнение будет недоступно.",12,muted,false));
-        if(Build.VERSION.SDK_INT>=31)engine.addView(label("SoC: "+Build.SOC_MANUFACTURER+" "+Build.SOC_MODEL,12,muted,false));
+        backendInfo=label("",12,muted,false);backendPanel.addView(backendInfo);performance.addView(backendPanel);updateCompute();
+        if(Build.VERSION.SDK_INT>=31)performance.addView(label("SoC: "+Build.SOC_MANUFACTURER+" "+Build.SOC_MODEL,12,muted,false));
+        spacer(root,12);LinearLayout playback=card(root);playback.addView(label("Микшер",18,fg,true));
+        Switch reference=new Switch(this);reference.setText("Сохранять оригинал для сравнения A/B");reference.setTextColor(fg);UiMenus.font(reference,14,false);reference.setMinHeight(touch());reference.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent,muted}));reference.setChecked(prefs.getBoolean("keepReference",true));reference.setOnCheckedChangeListener((v,checked)->prefs.edit().putBoolean("keepReference",checked).apply());playback.addView(reference);
+        playback.addView(label("Дополнительная стереодорожка WAV. При нехватке места сравнение будет недоступно.",12,muted,false));
         spacer(root,14);LinearLayout library=card(root);library.addView(label("Модели",19,fg,true));modelInfo=label("",14,muted,false);library.addView(modelInfo);
         catalog=button("Каталог моделей  ›",true);library.addView(catalog);catalog.setOnClickListener(v->startActivity(new Intent(this,ModelCatalogActivity.class)));
-        spacer(root,18);View divider=new View(this);divider.setBackgroundColor(0xff344052);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        Button diagnostics=button("Диагностика обработки  ›",false);root.addView(diagnostics);diagnostics.setOnClickListener(v->showDiagnostics());
+        spacer(root,18);View divider=new View(this);divider.setBackgroundColor(appearance.border);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        Button diagnostics=button("Диагностика обработки  ›",false);root.addView(diagnostics);diagnostics.setOnClickListener(v->startActivity(new Intent(this,DiagnosticsActivity.class)));
         Button about=button(getString(R.string.about_title)+"  ›",false);root.addView(about);about.setOnClickListener(v->startActivity(new Intent(this,AboutActivity.class)));
         refreshModel();refresh();
     }
@@ -90,17 +93,6 @@ public final class SettingsActivity extends BaseUiActivity {
     private void updateQuality(){
         boolean d=AppSettings.mode(prefs)>=2;quality.setItems(d?AppSettings.DEMUCS_QUALITY:AppSettings.QUALITY);quality.setSelection(AppSettings.quality(prefs));
         if(qualityInfo!=null)qualityInfo.setText(d?"HTDemucs: больше перекрытие — плавнее стыки, медленнее обработка. До 4 потоков CPU.":"Максимум использует двойной фазовый анализ и занимает больше времени.");
-    }
-    private void showDiagnostics(){
-        String trace=RunDiagnostics.read(this);
-        if(trace.isEmpty()){Toast.makeText(this,"Нет данных последней обработки",Toast.LENGTH_SHORT).show();return;}
-        android.app.Dialog dialog=new android.app.Dialog(this);dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        LinearLayout body=column();body.setPadding(dp(18),dp(16),dp(18),dp(16));body.setBackground(UiMenus.shape(this,panel,24,UiMenus.BORDER));
-        body.addView(label("Диагностика",20,fg,true));body.addView(label("Локально; без имён файлов и аудио. Можно скопировать для отчёта об ошибке.",13,muted,false));
-        ScrollView scroll=new ScrollView(this);TextView text=label(trace,12,fg,false);text.setTypeface(android.graphics.Typeface.MONOSPACE);text.setTextIsSelectable(true);scroll.addView(text);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        Button copy=button("Копировать",true);body.addView(copy);copy.setOnClickListener(v->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);clipboard.setPrimaryClip(ClipData.newPlainText("StemLynx diagnostics",trace));Toast.makeText(this,"Скопировано",Toast.LENGTH_SHORT).show();});
-        Button close=button("Закрыть",false);body.addView(close);close.setOnClickListener(v->dialog.dismiss());dialog.setContentView(body);dialog.show();
-        android.view.Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));w.setDimAmount(.22f);w.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32)),Math.min(dp(620),(int)(getResources().getDisplayMetrics().heightPixels*.83f)));}
     }
     @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();if(cleanup!=null)cleanup.dismiss();if(backend!=null)backend.dismiss();if(resource!=null)resource.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
 }

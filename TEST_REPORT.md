@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-beta01-rc2 (build 33)
+
+- Visual audit of 32 user-provided screenshots. Common UI components now use per-Activity appearance settings, separate palette/font/text-scale/layout-scale/density/accent/corners/popup-opacity/animation preferences, pinned header and compact cards.
+- 196 JVM tests (187 previous + 9 new). New checks cover system vs explicit theme, invalid values, minimum 48 dp touch height, independent layout/text scaling, exact 4–12% popup transparency, independent corner overrides, text/primary/selected palette contrast across six explicit palettes and five accents, and explicit above-anchor popup offset. The updated selected-state contrast assertion passes in the separate 9-test suite.
+- No changes to separation math, model weights, job persistence, or DSP. Model library action callbacks retain their existing restrictions; mixer controls and exports are reorganized, not replaced.
+- Android SDK 35 direct compile; APK signing uses the original certificate. Physical Android rendering, OEM fonts, popup behavior on device, configuration change and service/UI interactions still need testing. Numeric unit tests are not screenshot/instrumentation tests. The external white overlay on the supplied screenshots cannot reliably be attributed to StemLynx.
+
 # Development verification — StemLynx 0.5.0-beta01-rc1 (build 32)
 
 - 187 JVM tests passed (12 new). Exact canonical PCM16 WAV header/length, zero placeholder, corrupt history/reference, decoder frame cap, periodic budget, nonfinite PCM, timeout boundary, recovery-state predicates, completed batch checkpoints, protected recovery models and low-memory guards.

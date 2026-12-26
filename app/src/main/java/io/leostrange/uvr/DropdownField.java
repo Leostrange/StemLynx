@@ -25,7 +25,7 @@ final class DropdownField extends LinearLayout {
     private IntConsumer listener;
     DropdownField(Context c){
         super(c);setOrientation(HORIZONTAL);setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(UiMenus.dp(c,14),0,UiMenus.dp(c,13),0);setMinimumHeight(UiMenus.dp(c,54));
+        setPadding(UiMenus.dp(c,12),UiMenus.dp(c,6),UiMenus.dp(c,12),UiMenus.dp(c,6));setMinimumHeight(UiMenus.touch(c));
         setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
         setBackground(UiMenus.ripple(c,UiMenus.FIELD,14,UiMenus.BORDER));
         label=UiMenus.text(c,"",15,UiMenus.TEXT);label.setMaxLines(2);label.setEllipsize(TextUtils.TruncateAt.END);
@@ -63,7 +63,7 @@ final class DropdownField extends LinearLayout {
     @Override protected void onDetachedFromWindow(){dismiss();super.onDetachedFromWindow();}
     static final class Chevron extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final Path path=new Path();boolean expanded;
-        Chevron(Context c){super(c);paint.setColor(UiMenus.MUTED);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(UiMenus.dp(c,2));setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        Chevron(Context c){super(c);paint.setColor(UiAppearance.of(c).muted);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(UiMenus.dp(c,2));setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
         @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f,dx=getWidth()*.22f,dy=getHeight()*.13f;path.reset();path.moveTo(x-dx,y+(expanded?dy:-dy));path.lineTo(x,y+(expanded?-dy:dy));path.lineTo(x+dx,y+(expanded?dy:-dy));c.drawPath(path,paint);}
     }
 }
