@@ -1,6 +1,8 @@
 package io.leostrange.uvr;
 
 import android.content.Intent;
+import android.content.UriPermission;
+import android.net.Uri;
 import android.content.res.ColorStateList;
 import android.os.*;
 import android.view.View;
@@ -10,7 +12,9 @@ import java.util.concurrent.*;
 
 public final class MixerActivity extends BaseUiActivity {
     private final MixerState state=MixerState.INSTANCE;
-    private JobStore.Result result;private SeekBar seek;private TextView time,problem;private Button play;
+    private static final int EXPORT_FOLDER=61;
+    private JobStore.Result result;private SeekBar seek;private TextView time,problem,exportMessage;private Button play,exportButton,exportCancel;
+    private ProgressBar exportProgress;private float[] pendingGains;private String pendingId;
     private final List<WaveformView> waves=new ArrayList<>();private final List<SeekBar> levels=new ArrayList<>();
     private final List<TextView> values=new ArrayList<>(),mutes=new ArrayList<>(),solos=new ArrayList<>();
     private final ExecutorService waveWorker=Executors.newSingleThreadExecutor();
@@ -19,6 +23,7 @@ public final class MixerActivity extends BaseUiActivity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);result=new JobStore(this).result();LinearLayout root=root();header(root,"Микшер","‹ Главная",()->{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));finish();});
         if(result==null){root.addView(label("Нет готовых дорожек",17,muted,false));return;}
+        if(b!=null){pendingId=b.getString("pendingExportId");pendingGains=b.getFloatArray("pendingExportGains");}
         state.select(result);LinearLayout transport=card(root);TextView title=label(result.source,18,fg,true);title.setMaxLines(2);transport.addView(title);
         time=label("",14,muted,false);transport.addView(time);
         seek=new SeekBar(this);seek.setMax((int)Math.min(Integer.MAX_VALUE,result.frames*1000/44100));seek.setContentDescription("Общая перемотка");transport.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
@@ -31,6 +36,13 @@ public final class MixerActivity extends BaseUiActivity {
         controls.addView(back,new LinearLayout.LayoutParams(0,dp(48),1));LinearLayout.LayoutParams center=new LinearLayout.LayoutParams(0,dp(48),2);center.leftMargin=dp(8);center.rightMargin=dp(8);controls.addView(play,center);controls.addView(forward,new LinearLayout.LayoutParams(0,dp(48),1));transport.addView(controls);
         play.setOnClickListener(v->toggle());back.setOnClickListener(v->jump(-10));forward.setOnClickListener(v->jump(10));
         problem=label("",13,0xffffa7a7,false);problem.setVisibility(View.GONE);transport.addView(problem);
+        exportButton=button("Экспортировать микс · WAV",false);transport.addView(exportButton);
+        exportButton.setOnClickListener(v->chooseMixExport());
+        transport.addView(label("Весь трек с текущими громкостями, Mute и Solo.",12,muted,false));
+        exportMessage=label("",13,muted,false);transport.addView(exportMessage);exportMessage.setVisibility(View.GONE);
+        exportProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);exportProgress.setMax(100);transport.addView(exportProgress,new LinearLayout.LayoutParams(-1,dp(12)));exportProgress.setVisibility(View.GONE);
+        exportCancel=button("Отменить экспорт",false);transport.addView(exportCancel);exportCancel.setVisibility(View.GONE);
+        exportCancel.setOnClickListener(v->{MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();MixExportState.INSTANCE.cancel(e.token);refresh();});
         spacer(root,14);LinearLayout heading=row();heading.addView(label("Дорожки",20,fg,true),new LinearLayout.LayoutParams(0,-2,1));TextView reset=UiMenus.action(this,"Сбросить",false,false);heading.addView(reset);reset.setOnClickListener(v->{state.reset();refresh();});root.addView(heading);spacer(root,8);
         int[] colors={0xff60e7be,0xff8da8ff,0xffffb578,0xffcda0ff};
         for(int i=0;i<result.stems.length;i++){
@@ -46,6 +58,38 @@ public final class MixerActivity extends BaseUiActivity {
         root.addView(label("M — заглушить  ·  S — соло",13,muted,false));
         refresh();
     }
+    private void chooseMixExport(){
+        if(result==null||new JobStore(this).state().busy()||MixExportState.INSTANCE.snapshot().busy)return;
+        MixerState.Snapshot s=state.snapshot();if(!result.id.equals(s.id))return;
+        pendingId=s.id;pendingGains=PcmMixer.gains(s.volumes,s.mute,s.solo);
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try{startActivityForResult(pick,EXPORT_FOLDER);}catch(Exception e){pendingId=null;pendingGains=null;Toast.makeText(this,"Выбор папки недоступен",Toast.LENGTH_LONG).show();}
+    }
+    @Override protected void onActivityResult(int request,int code,Intent data){
+        super.onActivityResult(request,code,data);
+        if(request!=EXPORT_FOLDER)return;
+        String id=pendingId;float[] gains=pendingGains;pendingId=null;pendingGains=null;
+        if(code!=RESULT_OK||data==null||data.getData()==null||id==null||gains==null)return;
+        JobStore jobs=new JobStore(this);JobStore.Result latest=jobs.result();
+        if(latest==null||!id.equals(latest.id)||jobs.state().busy()||SeparationService.activeId!=null||gains.length!=latest.files.length){Toast.makeText(this,"Исходные дорожки изменились",Toast.LENGTH_LONG).show();return;}
+        MixExportState exports=MixExportState.INSTANCE;String token=exports.begin(id);if(token==null){refresh();return;}
+        Uri tree=data.getData();int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION),held=0,release=0;
+        try{
+            for(UriPermission permission:getContentResolver().getPersistedUriPermissions())if(tree.equals(permission.getUri())){
+                if(permission.isReadPermission())held|=Intent.FLAG_GRANT_READ_URI_PERMISSION;
+                if(permission.isWritePermission())held|=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            }
+            if(flags!=0){getContentResolver().takePersistableUriPermission(tree,flags);release=flags&~held;}
+        }catch(SecurityException ignored){}
+        Intent start=new Intent(this,MixExportService.class).setAction(MixExportService.START).setData(tree).addFlags(flags)
+            .putExtra("token",token).putExtra("gains",gains).putExtra("release",release);
+        try{startForegroundService(start);}catch(Exception e){
+            if(release!=0)try{getContentResolver().releasePersistableUriPermission(tree,release);}catch(Exception ignored){}
+            exports.finish(token,false,"Не удалось запустить экспорт: "+e.getMessage());
+        }
+        refresh();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("pendingExportId",pendingId);out.putFloatArray("pendingExportGains",pendingGains);}
     private void toggle(){
         if(result==null||new JobStore(this).state().busy())return;
         MixerState.Snapshot s=state.snapshot();Intent i=new Intent(this,MixerService.class).setAction(s.playing?MixerService.PAUSE:MixerService.PLAY);
@@ -57,6 +101,11 @@ public final class MixerActivity extends BaseUiActivity {
     private void refresh(){
         if(result==null||play==null)return;MixerState.Snapshot s=state.snapshot();if(!result.id.equals(s.id)){finish();return;}
         JobStore jobs=new JobStore(this);JobStore.Result latest=jobs.result();if(latest==null||!result.id.equals(latest.id)){finish();return;}
+        MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();boolean own=result.id.equals(e.job),exporting=own&&e.busy;
+        enabled(exportButton,!jobs.state().busy()&&!e.busy);exportButton.setText(exporting?"Экспорт микса…":"Экспортировать микс · WAV");
+        exportMessage.setVisibility(own&&!e.message.isEmpty()?View.VISIBLE:View.GONE);exportMessage.setText(exporting?e.message+" "+e.progress+"%":e.message);
+        exportProgress.setVisibility(exporting?View.VISIBLE:View.GONE);exportProgress.setProgress(e.progress);
+        exportCancel.setVisibility(exporting?View.VISIBLE:View.GONE);enabled(exportCancel,exporting&&!e.cancelling);
         play.setText(s.playing?"Ⅱ  Пауза":"▶  Играть");enabled(play,!jobs.state().busy());problem.setText(s.error);problem.setVisibility(s.error.isEmpty()?View.GONE:View.VISIBLE);
         if(!dragging){seek.setProgress((int)Math.min(Integer.MAX_VALUE,s.ms()));time.setText(format(s.ms())+" / "+format(seek.getMax()));}
         float[] effective=PcmMixer.gains(s.volumes,s.mute,s.solo);float progress=s.position/(float)Math.max(1,s.frames);

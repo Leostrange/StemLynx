@@ -80,7 +80,7 @@ public final class AboutActivity extends BaseUiActivity{
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==INSTALL_PERMISSION&&installRequested){installRequested=false;if(getPackageManager().canRequestPackageInstalls())install();}}
     private void history(){
-        LinearLayout content=column();String builtin=getString(R.string.changelog_042)+"\n\n"+getString(R.string.changelog_041);TextView text=label(builtin,14,fg,false);content.addView(text);Dialog dlg=dialog(getString(R.string.about_changelog),content);
+        LinearLayout content=column();String builtin=getString(R.string.changelog_050_dev)+"\n\n"+getString(R.string.changelog_042)+"\n\n"+getString(R.string.changelog_041);TextView text=label(builtin,14,fg,false);content.addView(text);Dialog dlg=dialog(getString(R.string.about_changelog),content);
         boolean ru=getResources().getConfiguration().getLocales().get(0).getLanguage().equals("ru");
         worker.execute(()->{try{String remote=GithubUpdates.history(ru);runOnUiThread(()->{if(!isDestroyed()&&dlg.isShowing()&&!remote.isEmpty())text.setText(builtin+"\n\n"+remote);});}catch(Exception ignored){}});
     }

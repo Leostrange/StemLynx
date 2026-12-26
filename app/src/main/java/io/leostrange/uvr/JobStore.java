@@ -19,7 +19,7 @@ final class JobStore {
     State state(){synchronized(LOCK){return new State(prefs.getString("id",null),prefs.getString("state",JobLifecycle.IDLE),prefs.getString("message",""),prefs.getString("source",""),prefs.getInt("progress",0),prefs.getLong("updated",0));}}
     String begin(String source){
         synchronized(LOCK){
-            if(state().busy())return null;
+            if(state().busy()||MixExportState.INSTANCE.snapshot().busy)return null;
             String id=UUID.randomUUID().toString();
             boolean ok=prefs.edit().putString("id",id).putString("state",JobLifecycle.QUEUED).putString("source",source).putString("message","Подготовка…").putInt("progress",0).putLong("updated",System.currentTimeMillis()).commit();
             return ok?id:null;

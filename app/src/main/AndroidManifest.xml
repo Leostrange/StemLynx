@@ -12,6 +12,7 @@
         <activity android:name=".AboutActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <service android:name=".SeparationService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync|mediaProcessing"/>
         <service android:name=".MixerService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".MixExportService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync"/>
         <activity android:name=".MixerActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".ModelCatalogActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".SettingsActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>

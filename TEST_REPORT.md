@@ -1,3 +1,11 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 13)
+
+- 38 JVM tests passed (7 new): exact PCM16 mix across block boundaries, 4 tracks with mute/solo, saturation and silence, cancellation before and during rendering, invalid WAV header, export ownership and stale cancellation.
+- Synthetic stereo fixtures only. Two-minute four-track export completed with JVM heap capped at 32 MiB; output 21,168,044 bytes, expected header/length, sampled PCM values verified. This is a desktop heap test, not Android RSS.
+- Render writes canonical WAV header and exactly the same PCM16 summation as the player in bounded blocks; does not alter source files. Foreground export service uses user-selected SAF folder and attempts deletion on cancellation/error.
+- No physical Android testing; foreground service, permission grants, SAF provider deletion, background navigation and UI need device testing. Forced process death may leave an incomplete file. No change to model engine or HTDemucs memory requirement.
+- Android SDK 35 package signed with existing certificate; v2/v3 and 16 KiB alignment verified.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 12)
 
 - 31 JVM tests passed, including centered-window geometry, exact single emission of all frames and auto CPU policy.

@@ -10,12 +10,15 @@ final class PcmMixer {
         for(int i=0;i<out.length;i++)out[i]=mute[i]||(any&&!solo[i])?0:Math.max(0,Math.min(1,volumes[i]));
         return out;
     }
-    static void mix(byte[][] sources, float[] gains, short[] out, int samples){
+    static int mix(byte[][] sources, float[] gains, short[] out, int samples){
+        int clipped=0;
         for(int j=0;j<samples;j++){
             float sum=0;int k=j*2;
             for(int i=0;i<sources.length;i++){byte[] b=sources[i];short s=(short)((b[k]&255)|(b[k+1]<<8));sum+=s*gains[i];}
-            out[j]=(short)Math.max(-32768,Math.min(32767,Math.round(sum)));
+            int value=Math.round(sum);if(value>32767||value< -32768)clipped++;
+            out[j]=(short)Math.max(-32768,Math.min(32767,value));
         }
+        return clipped;
     }
     static long toFrame(long ms,long frames){return Math.max(0,Math.min(frames,ms*44100L/1000L));}
     static float[] peaks(File file,long frames,int bins)throws IOException{
