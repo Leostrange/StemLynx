@@ -22,7 +22,7 @@ public final class MainActivity extends BaseUiActivity {
     private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,demucs,splitDemucs,ready;
     private JobStore.Result result;private String shownResultId,pendingExportId;private boolean[] exportSelection,pendingExportSelection;private int pendingExportFormat;
     private String[] batchInputs,batchNames;private int[] batchAcquired;private int batchFormat;private boolean batchHistory;
-    private TextView audioLabel,summary,status,percentage,resultTitle;private Button pick,start,cancel,save,configure,mixer,batch;
+    private TextView audioLabel,summary,status,percentage,resultTitle;private Button pick,start,cancel,save,configure,mixer,batch,retry,discard;
     private ProgressBar progress;private LinearLayout resultCard,trackList,jobPanel;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){syncJob();handler.postDelayed(this,450);}};
@@ -43,7 +43,8 @@ public final class MainActivity extends BaseUiActivity {
         LinearLayout statusRow=row();status=label("",13,muted,false);statusRow.addView(status,new LinearLayout.LayoutParams(0,-2,1));
         percentage=label("",14,accent,true);statusRow.addView(percentage,new LinearLayout.LayoutParams(-2,-2));jobPanel.addView(statusRow,new LinearLayout.LayoutParams(-1,-2));
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);jobPanel.addView(progress,new LinearLayout.LayoutParams(-1,dp(12)));
-        cancel=button("Отменить обработку",false);jobPanel.addView(cancel);cancel.setOnClickListener(v->{MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();if(e.busy){MixExportState.INSTANCE.cancel(e.token);syncJob();}else cancelJob();});operation.addView(jobPanel);
+        cancel=button("Отменить обработку",false);jobPanel.addView(cancel);cancel.setOnClickListener(v->{MixExportState.Snapshot e=MixExportState.INSTANCE.snapshot();if(e.busy){MixExportState.INSTANCE.cancel(e.token);syncJob();}else cancelJob();});retry=button("Восстановить задачу",true);jobPanel.addView(retry);retry.setOnClickListener(v->retryJob());
+        discard=button("Удалить незавершённую задачу",false);jobPanel.addView(discard);discard.setOnClickListener(v->{new android.app.AlertDialog.Builder(this).setMessage("Удалить сохранённое задание? Готовые дорожки и ранее экспортированные файлы останутся.").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,w)->{jobs.discardRecovery();syncJob();}).show();});operation.addView(jobPanel);
         spacer(root,14);
         resultCard=card(root);resultTitle=label("Результат",19,fg,true);resultCard.addView(resultTitle);
         trackList=column();resultCard.addView(trackList,new LinearLayout.LayoutParams(-1,-2));spacer(resultCard,8);
@@ -85,7 +86,7 @@ public final class MainActivity extends BaseUiActivity {
         MixExportState.Snapshot mixExport=MixExportState.INSTANCE.snapshot();boolean mixing=mixExport.busy;
         if(demucs&&!busy&&android.os.SystemClock.elapsedRealtime()-lastMemoryRefresh>=2000)updateDemucsAvailability();
         {
-            boolean visible=busy||JobLifecycle.FAILED.equals(s.status)||JobLifecycle.CANCELLED.equals(s.status)||JobLifecycle.DONE.equals(s.status);
+            boolean visible=busy||JobLifecycle.retryable(s.status)||JobLifecycle.CANCELLED.equals(s.status)||JobLifecycle.DONE.equals(s.status);
             jobPanel.setVisibility(visible?View.VISIBLE:View.GONE);
             status.setText(s.message);percentage.setText(busy?s.progress+"%":JobLifecycle.DONE.equals(s.status)?"100%":"");
             progress.setVisibility(busy?View.VISIBLE:View.GONE);progress.setIndeterminate(busy&&s.progress==0);if(s.progress>0)progress.setProgress(s.progress);
@@ -95,10 +96,13 @@ public final class MainActivity extends BaseUiActivity {
             jobPanel.setVisibility(View.VISIBLE);status.setText(mixExport.message);percentage.setText(mixExport.progress+"%");progress.setVisibility(View.VISIBLE);progress.setIndeterminate(false);progress.setProgress(mixExport.progress);
             cancel.setText("Отменить экспорт");cancel.setVisibility(View.VISIBLE);enabled(cancel,!mixExport.cancelling);
         }else cancel.setText("Отменить обработку");
-        enabled(pick,!busy&&!mixing);enabled(batch,!busy&&!mixing&&ready);enabled(start,!busy&&!mixing&&audio!=null&&ready);configure.setVisibility(!ready&&!busy?View.VISIBLE:View.GONE);
+        boolean recoverable=jobs.hasRetry(),showRetry=recoverable&&!busy&&!mixing;
+        retry.setVisibility(showRetry?View.VISIBLE:View.GONE);discard.setVisibility(showRetry?View.VISIBLE:View.GONE);
+        if(showRetry){RecoveryPlan plan=jobs.recovery();if(plan!=null){int done=jobs.checkpoint();retry.setText(plan.batch()?"Продолжить очередь · "+done+" / "+plan.total():"Повторить разделение");}else retry.setText("Восстановить задачу");}
+        enabled(pick,!busy&&!mixing&&!recoverable);enabled(batch,!busy&&!mixing&&!recoverable&&ready);enabled(start,!busy&&!mixing&&!recoverable&&audio!=null&&ready);configure.setVisibility(!ready&&!busy?View.VISIBLE:View.GONE);
         JobStore.Result latest=jobs.result();if(latest!=null&&!latest.id.equals(shownResultId))showResult(latest);
         else if(latest==null&&shownResultId!=null){shownResultId=null;result=null;resultCard.setVisibility(View.GONE);}
-        if(!busy&&!mixing&&latest!=null&&mixExport.updated>=s.updated&&latest.id.equals(mixExport.job)&&!mixExport.message.isEmpty()){
+        if(!busy&&!mixing&&!recoverable&&latest!=null&&mixExport.updated>=s.updated&&latest.id.equals(mixExport.job)&&!mixExport.message.isEmpty()){
             jobPanel.setVisibility(View.VISIBLE);status.setText(mixExport.message);percentage.setText(mixExport.progress==100?"100%":"");progress.setVisibility(View.GONE);cancel.setVisibility(View.GONE);
         }
         enabled(save,!busy&&!mixing&&result!=null);enabled(mixer,!busy&&result!=null);
@@ -161,13 +165,14 @@ public final class MainActivity extends BaseUiActivity {
         try{
             treeGrant=BatchRequest.hold(this,tree,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
-            String title="Очередь · "+batchInputs.length+" файлов";id=jobs.begin(title);if(id==null)throw new IOException("Уже выполняется другая задача");
-            Intent i=separationIntent(id,title).setData(tree).putExtra("batch_inputs",batchInputs).putExtra("batch_names",batchNames).putExtra("batch_acquired",batchAcquired).putExtra("batch_tree_grant",treeGrant).putExtra("batch_format",batchFormat).putExtra("batch_history",batchHistory);
-            startForegroundService(i);
+            String title="Очередь · "+batchInputs.length+" файлов";
+            Intent i=separationIntent(null,title).setData(tree).putExtra("batch_inputs",batchInputs).putExtra("batch_names",batchNames).putExtra("batch_acquired",batchAcquired).putExtra("batch_tree_grant",treeGrant).putExtra("batch_format",batchFormat).putExtra("batch_history",batchHistory);
+            RecoveryPlan plan=RecoveryRequest.freeze(i);id=jobs.begin(plan);if(id==null)throw new IOException("Сначала завершите сохранённую задачу");
+            i.putExtra("job",id);startForegroundService(i);
             batchInputs=null;batchNames=null;batchAcquired=null;
         }catch(Exception e){
-            BatchRequest.release(this,tree,treeGrant);clearBatch();
-            if(id!=null)jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить очередь: "+e.getMessage());
+            if(id==null){BatchRequest.release(this,tree,treeGrant);clearBatch();}
+            else{batchInputs=null;batchNames=null;batchAcquired=null;jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить очередь: "+e.getMessage());}
             Toast.makeText(this,"Очередь: "+e.getMessage(),Toast.LENGTH_LONG).show();
         }
         syncJob();
@@ -189,10 +194,20 @@ public final class MainActivity extends BaseUiActivity {
     private void launchJob(){
         loadSettings();if(audio==null||!ready||jobs.state().busy()||SeparationService.activeId!=null||MixExportState.INSTANCE.snapshot().busy)return;
         stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
-        String title=prefs.getString("audioName",name(audio)),id=jobs.begin(title);if(id==null)return;
-        Intent i=separationIntent(id,title).setData(audio).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{startForegroundService(i);}catch(Exception e){jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить обработку: "+e.getMessage());}
+        String title=prefs.getString("audioName",name(audio));Intent i=separationIntent(null,title).setData(audio).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        String id=null;try{id=jobs.begin(RecoveryRequest.freeze(i));if(id==null)return;i.putExtra("job",id);startForegroundService(i);}
+        catch(Exception e){if(id!=null)jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить обработку: "+e.getMessage());else Toast.makeText(this,"Не удалось сохранить задачу: "+e.getMessage(),Toast.LENGTH_LONG).show();}
         syncJob();
+    }
+    private void retryJob(){
+        RecoveryPlan plan=jobs.recovery();if(plan==null){Toast.makeText(this,"Сохранённое задание повреждено",Toast.LENGTH_LONG).show();return;}
+        String note=plan.batch()?"Готовые файлы будут пропущены. Если система прервала экспорт последнего файла, в папке может остаться неполная или повторная копия.":"Разделение будет запущено заново с сохранённой моделью и настройками. Промежуточные аудиоданные не используются.";
+        new android.app.AlertDialog.Builder(this).setTitle("Восстановление задачи").setMessage(note).setNegativeButton("Отмена",null).setPositiveButton("Запустить",(d,w)->{
+            stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
+            int completed=jobs.checkpoint();String id=jobs.retry();if(id==null){syncJob();return;}
+            try{startForegroundService(RecoveryRequest.intent(this,id,plan,completed));}catch(Exception e){jobs.finish(id,JobLifecycle.FAILED,"Не удалось восстановить задачу: "+e.getMessage());}
+            syncJob();
+        }).show();
     }
     private void cancelJob(){
         JobStore.State s=jobs.state();if(!s.busy()||s.id==null)return;

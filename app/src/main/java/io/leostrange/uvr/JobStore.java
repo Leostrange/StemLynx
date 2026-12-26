@@ -17,12 +17,44 @@ final class JobStore {
         boolean busy(){return JobLifecycle.active(status);}
     }
     State state(){synchronized(LOCK){return new State(prefs.getString("id",null),prefs.getString("state",JobLifecycle.IDLE),prefs.getString("message",""),prefs.getString("source",""),prefs.getInt("progress",0),prefs.getLong("updated",0));}}
-    String begin(String source){
+    RecoveryPlan recovery(){synchronized(LOCK){return RecoveryPlan.decode(prefs.getString("recovery",null));}}
+    int checkpoint(){synchronized(LOCK){return prefs.getInt("checkpoint",0);}}
+    boolean hasRetry(){synchronized(LOCK){return JobLifecycle.retryable(state().status)&&prefs.contains("recovery");}}
+    String begin(RecoveryPlan plan){
         synchronized(LOCK){
-            if(state().busy()||MixExportState.INSTANCE.snapshot().busy)return null;
+            if(plan==null||state().busy()||prefs.contains("recovery")||MixExportState.INSTANCE.snapshot().busy||SeparationService.activeId!=null)return null;
             String id=UUID.randomUUID().toString();
-            boolean ok=prefs.edit().putString("id",id).putString("state",JobLifecycle.QUEUED).putString("source",source).putString("message","Подготовка…").putInt("progress",0).putLong("updated",System.currentTimeMillis()).commit();
+            boolean ok=queued(id,plan.source,0).putString("recovery",plan.encode()).putInt("checkpoint",0).commit();
             return ok?id:null;
+        }
+    }
+    private SharedPreferences.Editor queued(String id,String source,int progress){
+        return prefs.edit().putString("id",id).putString("state",JobLifecycle.QUEUED).putString("source",source).putString("message","Подготовка…").putInt("progress",progress).putLong("updated",System.currentTimeMillis());
+    }
+    String retry(){
+        synchronized(LOCK){
+            RecoveryPlan plan=recovery();State s=state();int completed=checkpoint();
+            if(plan==null||!JobLifecycle.retryable(s.status)||completed<0||completed>plan.total()||SeparationService.activeId!=null||MixExportState.INSTANCE.snapshot().busy)return null;
+            String id=UUID.randomUUID().toString();return queued(id,plan.source,completed*100/plan.total()).commit()?id:null;
+        }
+    }
+    boolean checkpoint(String id,int next){
+        synchronized(LOCK){
+            State s=state();RecoveryPlan p=recovery();if(!id.equals(s.id)||!s.busy()||p==null||!p.batch())return false;
+            try{return prefs.edit().putInt("checkpoint",RecoveryPlan.checkpoint(checkpoint(),next,p.total())).commit();}catch(IllegalArgumentException ex){return false;}
+        }
+    }
+    void cleanupRecovery(String id){
+        synchronized(LOCK){
+            State s=state();if(id==null||!id.equals(s.id)||s.busy()||JobLifecycle.retryable(s.status))return;
+            RecoveryRequest.release(ctx,recovery());prefs.edit().remove("recovery").remove("checkpoint").commit();
+        }
+    }
+    boolean discardRecovery(){
+        synchronized(LOCK){
+            State s=state();if(!JobLifecycle.retryable(s.status)||SeparationService.activeId!=null||MixExportState.INSTANCE.snapshot().busy)return false;
+            RecoveryRequest.release(ctx,recovery());
+            return prefs.edit().remove("recovery").remove("checkpoint").putString("state",JobLifecycle.CANCELLED).putString("message","Незавершённая задача удалена").putLong("updated",System.currentTimeMillis()).commit();
         }
     }
     boolean start(String id){synchronized(LOCK){State s=state();if(!id.equals(s.id)||!JobLifecycle.QUEUED.equals(s.status))return false;return prefs.edit().putString("state",JobLifecycle.RUNNING).putString("message","Декодирование аудио…").putLong("updated",System.currentTimeMillis()).commit();}}
@@ -42,7 +74,19 @@ final class JobStore {
         }
     }
     void reconcile(String activeId){
-        synchronized(LOCK){State s=state();if(JobLifecycle.orphaned(s.status,s.id,activeId,System.currentTimeMillis()-s.updated)){finish(s.id,JobLifecycle.FAILED,"Обработка была прервана системой. Запустите её заново.");deleteDirectory(s.id);}}
+        synchronized(LOCK){
+            State s=state();
+            if(JobLifecycle.orphaned(s.status,s.id,activeId,System.currentTimeMillis()-s.updated)){
+                RecoveryPlan p=recovery();ResultHistory.Entry entry=validId(s.id)?ResultHistory.read(folder(s.id)):null;
+                if((p==null||!p.batch())&&entry!=null&&entry.complete){
+                    if(pointer(entry).putString("state",JobLifecycle.DONE).putInt("progress",100).putString("message","Готовый результат восстановлен").putLong("updated",System.currentTimeMillis()).commit())cleanupRecovery(s.id);
+                    return;
+                }
+                finish(s.id,p==null?JobLifecycle.FAILED:JobLifecycle.INTERRUPTED,p==null?"Обработка была прервана системой. Запустите её заново.":"Обработка прервана. Можно восстановить задачу.");
+                deleteDirectory(s.id);
+            }
+            if(activeId==null&&!state().busy()&&!JobLifecycle.retryable(state().status)&&prefs.contains("recovery"))cleanupRecovery(state().id);
+        }
     }
     static boolean validId(String id){return ResultHistory.validId(id);}
     private File root(){return new File(ctx.getFilesDir(),"separations");}

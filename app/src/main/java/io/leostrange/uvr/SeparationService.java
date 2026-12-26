@@ -17,7 +17,7 @@ public final class SeparationService extends Service {
     private static final int RUN_NOTIFICATION=4101,RESULT_NOTIFICATION=4102;
     static volatile String activeId;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final AtomicBoolean stop=new AtomicBoolean();
+    private final AtomicBoolean stop=new AtomicBoolean();private volatile boolean destroyed,workerInFlight;
     private final Handler main=new Handler(Looper.getMainLooper());
     private JobStore jobs;private NotificationManager notifications;private PowerManager.WakeLock wakeLock;
     private String currentId,source="Аудио";private int currentStartId;
@@ -56,9 +56,10 @@ public final class SeparationService extends Service {
             wakeLock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"StemLynx:Separation");wakeLock.setReferenceCounted(false);
             wakeLock.acquire(6L*60*60*1000);
             final Intent request=new Intent(intent);final String inputName=source;
-            worker.execute(()->runJob(id,inputName,request));
+            workerInFlight=true;
+            worker.execute(()->{try{runJob(id,inputName,request);}finally{workerInFlight=false;if(destroyed&&id.equals(activeId))activeId=null;}});
         }catch(Exception e){
-            if(intent.hasExtra("batch_inputs"))BatchRequest.release(this,intent);
+            workerInFlight=false;
             jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить фоновую обработку: "+message(e));
             finishService(id,false,"Ошибка запуска");
         }
@@ -78,6 +79,7 @@ public final class SeparationService extends Service {
             jobs.finish(id,stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
         }finally{
             if(!completed)jobs.deleteDirectory(id);
+            jobs.cleanupRecovery(id);
             final boolean ok=completed;final String text=terminal;
             main.post(()->finishService(id,ok,text));
         }
@@ -88,12 +90,13 @@ public final class SeparationService extends Service {
             Uri input=request.getData();if(input==null)throw new IOException("Не выбран файл");
             boolean four=request.getBooleanExtra("four",false),demucs=request.getBooleanExtra("demucs",false),splitDemucs=demucs&&request.getBooleanExtra("splitDemucs",false);
             int requestedThreads=request.getIntExtra("threads",0);
-            int threads=CpuProfile.choose(requestedThreads,Runtime.getRuntime().availableProcessors(),RunDiagnostics.memory(this).availMem,demucs);
+            ActivityManager.MemoryInfo initialMemory=RunDiagnostics.memory(this);
+            int initialThreads=CpuProfile.choose(requestedThreads,Runtime.getRuntime().availableProcessors(),initialMemory.availMem,demucs,initialMemory.lowMemory);
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
-            trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(threads,4):threads,quality.name());
+            trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(initialThreads,4):initialThreads,quality.name());
             final RunDiagnostics log=trace;
-            log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" effective="+threads,true);
+            log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" preflight="+initialThreads,true);
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
             ModelStore.Entry chosen=null;ModelStore.Entry[] kit=null;
             if(demucs){
@@ -114,6 +117,9 @@ public final class SeparationService extends Service {
             long required=ModelRequirements.outputBytes(samples,out.length,four&&!demucs);
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
             if(demucs)checkDemucsMemory(splitDemucs);
+            ActivityManager.MemoryInfo inferenceMemory=RunDiagnostics.memory(this);
+            final int threads=CpuProfile.choose(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,inferenceMemory.lowMemory);
+            log.event("inference_threads="+threads+" low_memory="+inferenceMemory.lowMemory,true);
             Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);report.update(v,s);}};
             final boolean requestedXnnpack=request.getBooleanExtra("xnnpack",false);
             boolean supported=false;
@@ -166,15 +172,16 @@ public final class SeparationService extends Service {
             String[] inputs=request.getStringArrayExtra("batch_inputs"),names=request.getStringArrayExtra("batch_names");
             Uri tree=request.getData();
             if(inputs==null||names==null||inputs.length!=names.length||inputs.length<2||inputs.length>BatchPlan.MAX_FILES||tree==null)throw new IOException("Некорректная очередь");
-            total=inputs.length;final int count=total;
+            total=inputs.length;final int count=total;int resume=request.getIntExtra("batch_start",0);completed[0]=resume;
             ExportFormat format=ExportFormat.at(request.getIntExtra("batch_format",0));
-            BatchPlan.execute(count,stop,i->{
+            BatchPlan.executeFrom(count,resume,stop,i->{
                 final int index=i;
                 final String prefix="Файл "+(i+1)+" / "+count+" · ";
                 Intent item=new Intent(request).setData(Uri.parse(inputs[i]));
                 try{
                     JobStore.Result r=processItem(id,names[i],item,jobs.ensureFolder(id),(p,t)->progress(id,BatchPlan.progress(index,count,p,0),prefix+t));
                     BatchOutput.write(this,tree,r,index,format,stop,p->progress(id,BatchPlan.progress(index,count,100,p),prefix+"Экспорт…"));
+                    if(jobs.recovery()!=null&&!jobs.checkpoint(id,index+1))throw new IOException("Не удалось сохранить прогресс очереди");
                     completed[0]=index+1;
                     if(request.getBooleanExtra("batch_history",false))jobs.archiveBatch(id,r);
                 }finally{jobs.deleteDirectory(id);}
@@ -183,10 +190,10 @@ public final class SeparationService extends Service {
         }catch(Throwable e){
             terminal=(stop.get()?"Очередь отменена":"Очередь остановлена: "+message(e))+" · сохранено "+completed[0]+" / "+total;
         }finally{
-            BatchRequest.release(this,request);
             jobs.deleteDirectory(id);
         }
         jobs.finish(id,success?JobLifecycle.DONE:stop.get()?JobLifecycle.CANCELLED:JobLifecycle.FAILED,terminal);
+        jobs.cleanupRecovery(id);
         final boolean ok=success;final String text=terminal;
         main.post(()->finishService(id,ok,text));
     }
@@ -237,12 +244,13 @@ public final class SeparationService extends Service {
     }
     private void releaseWakeLock(){if(wakeLock!=null){try{if(wakeLock.isHeld())wakeLock.release();}catch(RuntimeException ignored){}wakeLock=null;}}
     @Override public void onTimeout(int startId,int fgsType){
-        if(currentId!=null){stop.set(true);jobs.finish(currentId,JobLifecycle.FAILED,"Система ограничила длительность фоновой обработки");}
+        if(currentId!=null){jobs.finish(currentId,JobLifecycle.INTERRUPTED,"Система ограничила длительность фоновой обработки. Можно повторить задачу.");stop.set(true);}
         releaseWakeLock();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){
-        stop.set(true);worker.shutdownNow();
-        if(currentId!=null){jobs.finish(currentId,JobLifecycle.FAILED,"Фоновая обработка была прервана");if(currentId.equals(activeId))activeId=null;currentId=null;}
+        destroyed=true;if(currentId!=null)jobs.finish(currentId,JobLifecycle.INTERRUPTED,"Фоновая обработка была прервана. Можно повторить задачу.");
+        stop.set(true);if(!worker.shutdownNow().isEmpty())workerInFlight=false;
+        if(currentId!=null){if(!workerInFlight&&currentId.equals(activeId))activeId=null;currentId=null;}
         releaseWakeLock();super.onDestroy();
     }
 }

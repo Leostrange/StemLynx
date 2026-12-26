@@ -7,8 +7,11 @@ final class CpuProfile {
     static int displayedThreadIndex(int saved,boolean demucs){return demucs?(saved==5?3:Math.min(2,saved)):saved;}
     static int savedThreadIndex(int selected,boolean demucs){return demucs&&selected==3?5:selected;}
     static int choose(int requested,int processors,long available,boolean demucs){
+        return choose(requested,processors,available,demucs,false);
+    }
+    static int choose(int requested,int processors,long available,boolean demucs,boolean lowMemory){
         int limit=Math.max(1,Math.min(demucs?4:8,processors));
-        int preferred=requested>0?requested:available<3*GIB/2?1:available<4*GIB?2:4;
+        int preferred=requested>0?requested:lowMemory?1:available<3*GIB/2?1:available<4*GIB?2:4;
         return Math.max(1,Math.min(limit,preferred));
     }
 }

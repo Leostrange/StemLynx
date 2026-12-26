@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 25)
+
+- 129 JVM tests passed (9 new): single/batch frozen request round trips, validation/truncated/trailing data, sequential checkpoints, resume skips confirmed files, failure not confirmed, low-memory auto CPU policy, interrupted lifecycle.
+- Persistent retry plan and checkpoint committed in local preferences. Single retry restarts inference; a completed valid manifest can restore the result pointer. Batch skips confirmed external exports, but a crash during or immediately after a provider write can leave partial/duplicate files; user warned. No automatic background restart, no claim of model window checkpoints.
+- Batch grants owned by the request remain until success/cancel/discard; prior grants are not deliberately released. SAF access may be revoked or unavailable after restart. Legacy jobs without journal retain old failure behavior. A system interruption is recorded before stopping worker; active worker blocks overlapping retry.
+- Auto CPU threads evaluated again after decode; lowMemory selects one thread only in auto. Process CPU time, heap metrics and free space recorded in local diagnostic log. No physical Android/process-kill/SAF or resource benchmark. Signed with previous certificate, v2/v3 and 16 KiB alignment verified. Build 25 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 24)
 
 - 120 JVM tests passed (7 new): correct tone/log band and calibrated amplitude, antiphase stereo and single-channel power, silence/reset, newest ring-buffer window, inactive/wrong owner/revision, partial writes and seek reset, immutable playback DSP cache invalidation.

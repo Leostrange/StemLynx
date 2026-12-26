@@ -62,8 +62,9 @@ public final class SettingsActivity extends BaseUiActivity {
     }
     private void updateComputeInfo(){
         boolean demucs=AppSettings.mode(prefs)>=2;
-        int effective=CpuProfile.choose(AppSettings.requestedThreads(prefs),Runtime.getRuntime().availableProcessors(),RunDiagnostics.memory(this).availMem,demucs);
-        threadInfo.setText("Фактически: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока в зависимости от ОЗУ и CPU."));
+        android.app.ActivityManager.MemoryInfo memory=RunDiagnostics.memory(this);
+        int effective=CpuProfile.choose(AppSettings.requestedThreads(prefs),Runtime.getRuntime().availableProcessors(),memory.availMem,demucs,memory.lowMemory);
+        threadInfo.setText("Оценка: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока в зависимости от ОЗУ и CPU."));
     }
     private void refreshModel(){
         try{

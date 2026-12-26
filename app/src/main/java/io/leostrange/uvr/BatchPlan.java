@@ -8,8 +8,11 @@ final class BatchPlan {
     static final int MAX_FILES=20;
     interface Item {void run(int index)throws Exception;}
     static void execute(int count,AtomicBoolean stop,Item item,IntConsumer completed)throws Exception{
-        if(count<2||count>MAX_FILES)throw new IllegalArgumentException("Invalid queue size");
-        for(int i=0;i<count;i++){
+        executeFrom(count,0,stop,item,completed);
+    }
+    static void executeFrom(int count,int start,AtomicBoolean stop,Item item,IntConsumer completed)throws Exception{
+        if(start<0||start>count||count<2||count>MAX_FILES)throw new IllegalArgumentException("Invalid queue size");
+        for(int i=start;i<count;i++){
             if(stop.get()||Thread.currentThread().isInterrupted())throw new InterruptedIOException("Отменено");
             item.run(i);
             completed.accept(i+1);
