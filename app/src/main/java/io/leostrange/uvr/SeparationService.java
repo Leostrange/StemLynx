@@ -67,13 +67,11 @@ public final class SeparationService extends Service {
     private void runJob(String id,String inputName,Intent request){
         if(request.hasExtra("batch_inputs")){runBatch(id,request);return;}
         boolean completed=false;String terminal="Обработка завершена";
-        JobStore.Result previous=jobs.result();
         try{
             JobStore.Result r=processItem(id,inputName,request,jobs.ensureFolder(id),(p,t)->progress(id,p,t));
             AudioDecode.check(stop);
             completed=jobs.complete(id,inputName,r.stems,r.frames);
             if(!completed)throw new IOException("Задача была прервана");
-            if(previous!=null&&!id.equals(previous.id))jobs.deleteDirectory(previous.id);
             terminal="Дорожки готовы к прослушиванию и экспорту";
         }catch(Throwable e){
             terminal=stop.get()?"Обработка отменена":"Ошибка: "+message(e);
@@ -168,6 +166,8 @@ public final class SeparationService extends Service {
                 try{
                     JobStore.Result r=processItem(id,names[i],item,jobs.ensureFolder(id),(p,t)->progress(id,BatchPlan.progress(index,count,p,0),prefix+t));
                     BatchOutput.write(this,tree,r,index,format,stop,p->progress(id,BatchPlan.progress(index,count,100,p),prefix+"Экспорт…"));
+                    completed[0]=index+1;
+                    if(request.getBooleanExtra("batch_history",false))jobs.archiveBatch(id,r);
                 }finally{jobs.deleteDirectory(id);}
             },n->completed[0]=n);
             success=true;terminal="Пакет готов · "+completed[0]+" / "+total+" аудиофайлов";

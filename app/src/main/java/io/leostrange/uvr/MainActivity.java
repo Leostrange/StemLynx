@@ -21,7 +21,7 @@ public final class MainActivity extends BaseUiActivity {
     private SharedPreferences prefs;private JobStore jobs;private Uri audio;
     private ModelStore.Entry selectedModel;private List<ModelStore.Entry> entries=new ArrayList<>();private boolean four,demucs,splitDemucs,ready;
     private JobStore.Result result;private String shownResultId,pendingExportId;private boolean[] exportSelection,pendingExportSelection;private int pendingExportFormat;
-    private String[] batchInputs,batchNames;private int[] batchAcquired;private int batchFormat;
+    private String[] batchInputs,batchNames;private int[] batchAcquired;private int batchFormat;private boolean batchHistory;
     private TextView audioLabel,summary,status,percentage,resultTitle;private Button pick,start,cancel,save,configure,mixer,batch;
     private ProgressBar progress;private LinearLayout resultCard,trackList,jobPanel;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -50,7 +50,8 @@ public final class MainActivity extends BaseUiActivity {
         mixer=button("Открыть микшер",true);resultCard.addView(mixer);mixer.setOnClickListener(v->startActivity(new Intent(this,MixerActivity.class)));
         save=button("Экспортировать дорожки",false);resultCard.addView(save);save.setOnClickListener(v->chooseExport());
         resultCard.setVisibility(View.GONE);
-        loadSettings();syncJob();if(state!=null){batchInputs=state.getStringArray("batchInputs");batchNames=state.getStringArray("batchNames");batchAcquired=state.getIntArray("batchAcquired");batchFormat=state.getInt("batchFormat");pendingExportId=state.getString("pendingExportId");pendingExportSelection=state.getBooleanArray("pendingExportSelection");pendingExportFormat=state.getInt("pendingExportFormat");}if(state!=null&&result!=null&&result.id.equals(state.getString("exportId"))){boolean[] saved=state.getBooleanArray("exportSelection");if(saved!=null&&saved.length==result.stems.length)exportSelection=saved;}
+        Button history=button("История результатов  ›",false);root.addView(history);history.setOnClickListener(v->startActivity(new Intent(this,HistoryActivity.class)));
+        loadSettings();syncJob();if(state!=null){batchInputs=state.getStringArray("batchInputs");batchNames=state.getStringArray("batchNames");batchAcquired=state.getIntArray("batchAcquired");batchFormat=state.getInt("batchFormat");batchHistory=state.getBoolean("batchHistory");pendingExportId=state.getString("pendingExportId");pendingExportSelection=state.getBooleanArray("pendingExportSelection");pendingExportFormat=state.getInt("pendingExportFormat");}if(state!=null&&result!=null&&result.id.equals(state.getString("exportId"))){boolean[] saved=state.getBooleanArray("exportSelection");if(saved!=null&&saved.length==result.stems.length)exportSelection=saved;}
     }
     @Override protected void onStart(){super.onStart();jobs.reconcile(SeparationService.activeId);handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onResume(){super.onResume();loadSettings();}
@@ -128,8 +129,10 @@ public final class MainActivity extends BaseUiActivity {
         body.addView(label("Пакетное разделение",21,fg,true));
         body.addView(label("Выберите от 2 до "+BatchPlan.MAX_FILES+" аудиофайлов. Все дорожки каждого файла будут сохранены отдельно. Используются текущие настройки модели.",14,muted,false));
         DropdownField format=new DropdownField(this);format.setItems(ExportFormat.labels());format.setSelection(AppSettings.index(prefs,"batchFormat",0,ExportFormat.values().length));body.addView(format);
+        CheckBox keep=new CheckBox(this);keep.setText("Оставлять дорожки в истории приложения");keep.setTextColor(fg);keep.setChecked(false);keep.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));body.addView(keep);
+        body.addView(label("Дополнительные локальные WAV займут место в памяти телефона.",12,muted,false));
         Button next=button("Выбрать аудиофайлы",true);body.addView(next);next.setOnClickListener(v->{
-            batchFormat=format.getSelectedItemPosition();prefs.edit().putInt("batchFormat",batchFormat).apply();d.dismiss();
+            batchHistory=keep.isChecked();batchFormat=format.getSelectedItemPosition();prefs.edit().putInt("batchFormat",batchFormat).apply();d.dismiss();
             try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),BATCH_AUDIO);}
             catch(Exception e){Toast.makeText(this,"Выбор файлов недоступен",Toast.LENGTH_LONG).show();}
         });
@@ -159,7 +162,7 @@ public final class MainActivity extends BaseUiActivity {
             treeGrant=BatchRequest.hold(this,tree,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             stopService(new Intent(this,MixerService.class));MixerState.INSTANCE.pause();
             String title="Очередь · "+batchInputs.length+" файлов";id=jobs.begin(title);if(id==null)throw new IOException("Уже выполняется другая задача");
-            Intent i=separationIntent(id,title).setData(tree).putExtra("batch_inputs",batchInputs).putExtra("batch_names",batchNames).putExtra("batch_acquired",batchAcquired).putExtra("batch_tree_grant",treeGrant).putExtra("batch_format",batchFormat);
+            Intent i=separationIntent(id,title).setData(tree).putExtra("batch_inputs",batchInputs).putExtra("batch_names",batchNames).putExtra("batch_acquired",batchAcquired).putExtra("batch_tree_grant",treeGrant).putExtra("batch_format",batchFormat).putExtra("batch_history",batchHistory);
             startForegroundService(i);
             batchInputs=null;batchNames=null;batchAcquired=null;
         }catch(Exception e){
@@ -220,6 +223,6 @@ public final class MainActivity extends BaseUiActivity {
     static void copy(InputStream in,OutputStream out,AtomicBoolean stop)throws Exception{
         if(in==null||out==null)throw new IOException("Файл не открыт");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){AudioDecode.check(stop);out.write(b,0,n);}
     }
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putStringArray("batchInputs",batchInputs);out.putStringArray("batchNames",batchNames);out.putIntArray("batchAcquired",batchAcquired);out.putInt("batchFormat",batchFormat);out.putString("pendingExportId",pendingExportId);out.putBooleanArray("pendingExportSelection",pendingExportSelection);out.putInt("pendingExportFormat",pendingExportFormat);if(result!=null){out.putString("exportId",result.id);out.putBooleanArray("exportSelection",exportSelection);}}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putStringArray("batchInputs",batchInputs);out.putStringArray("batchNames",batchNames);out.putIntArray("batchAcquired",batchAcquired);out.putInt("batchFormat",batchFormat);out.putBoolean("batchHistory",batchHistory);out.putString("pendingExportId",pendingExportId);out.putBooleanArray("pendingExportSelection",pendingExportSelection);out.putInt("pendingExportFormat",pendingExportFormat);if(result!=null){out.putString("exportId",result.id);out.putBooleanArray("exportSelection",exportSelection);}}
     @Override protected void onDestroy(){handler.removeCallbacks(tick);if(isFinishing())clearBatch();super.onDestroy();}
 }

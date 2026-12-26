@@ -1,3 +1,12 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 18)
+
+- 71 JVM tests passed (8 new): metadata round-trip, date ordering, ignoring uncommitted folders, incomplete WAV detection, refusal to commit incomplete results, malformed metadata handling, batch directory rename, deletion isolation/size accounting and ID/frame validation.
+- Result metadata stored beside source WAVs via atomic same-directory rename; old current result migrated from existing preferences if files are intact. Completed single results are no longer deleted when a new one finishes.
+- History page lists local results, duration/date/size and local storage use; select current for existing mixer/export flow; confirmed deletion only of local result. Prior mixer stopped when changing the selected result; no per-result persisted mixer settings.
+- Optional per-batch history retains WAVs by renaming the completed temporary directory after SAF export; disabled by default to avoid duplicate storage. No automatic history eviction.
+- JVM storage checks on synthetic fixtures only. No physical Android UI, upgrade/migration, playback switch, SAF or full batch-history integration test. Already-deleted old results cannot be restored.
+- SDK 35 package signed with previous certificate; v2/v3 and 16 KiB alignment verified. Build 18 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 17)
 
 - 63 JVM tests passed (7 new): sequential item order and completed count, stop on failure, cancellation between items, queue size limit, weighted progress, safe distinct names and Demucs thread mapping.

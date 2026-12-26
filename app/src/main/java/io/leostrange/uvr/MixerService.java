@@ -51,7 +51,7 @@ public final class MixerService extends Service {
         if(PAUSE.equals(i.getAction()))pause();else if(TOGGLE.equals(i.getAction())&&state.snapshot().playing)pause();else play();
         return START_NOT_STICKY;
     }
-    private void play(){if(result==null||closing.get())return;if(!focused){focused=audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;}if(focused){state.play();if(!wakeLock.isHeld())wakeLock.acquire();}else state.fail(result.id,"Не получен доступ к аудиофокусу");refresh(true);}
+    private void play(){if(result==null||closing.get())return;if(!result.id.equals(state.snapshot().id)){stopSelf();return;}if(!focused){focused=audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;}if(focused){state.play();if(!wakeLock.isHeld())wakeLock.acquire();}else state.fail(result.id,"Не получен доступ к аудиофокусу");refresh(true);}
     private void pause(){state.pause();if(focused){audio.abandonAudioFocusRequest(focus);focused=false;}refresh(true);}
     private PendingIntent action(String action,int code){return PendingIntent.getService(this,code,new Intent(this,MixerService.class).setAction(action),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
     private Notification notice(){
@@ -106,7 +106,7 @@ public final class MixerService extends Service {
         finally{if(track!=null){try{track.pause();track.flush();}catch(Exception ignored){}track.release();}for(RandomAccessFile f:in)if(f!=null)try{f.close();}catch(IOException ignored){}}
     }
     @Override public void onDestroy(){
-        closing.set(true);state.pause();if(worker!=null)worker.interrupt();main.removeCallbacksAndMessages(null);if(focused)audio.abandonAudioFocusRequest(focus);if(registered)unregisterReceiver(noisy);
+        closing.set(true);if(result!=null&&result.id.equals(state.snapshot().id))state.pause();if(worker!=null)worker.interrupt();main.removeCallbacksAndMessages(null);if(focused)audio.abandonAudioFocusRequest(focus);if(registered)unregisterReceiver(noisy);
         if(wakeLock!=null&&wakeLock.isHeld())wakeLock.release();if(session!=null){session.setActive(false);session.release();}stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }

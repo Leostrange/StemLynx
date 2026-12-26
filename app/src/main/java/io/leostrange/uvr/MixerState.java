@@ -7,6 +7,7 @@ final class MixerState {
     private float[] volumes=new float[0];private boolean[] mute=new boolean[0],solo=new boolean[0];
     private boolean playing;private String error="";
     synchronized void select(JobStore.Result r){if(r.id.equals(id))return;id=r.id;frames=r.frames;position=0;revision++;playing=false;error="";volumes=new float[r.files.length];java.util.Arrays.fill(volumes,1);mute=new boolean[volumes.length];solo=new boolean[volumes.length];}
+    synchronized void clear(){id=null;frames=position=0;revision++;playing=false;error="";volumes=new float[0];mute=new boolean[0];solo=new boolean[0];}
     synchronized Snapshot snapshot(){return new Snapshot(id,frames,position,revision,playing,error,volumes.clone(),mute.clone(),solo.clone());}
     synchronized void play(){if(position>=frames){position=0;revision++;}playing=true;error="";}
     synchronized void pause(){playing=false;}
