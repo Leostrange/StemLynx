@@ -1,3 +1,10 @@
+# Development verification — StemLynx 0.5.0-alpha01 (build 30)
+
+- 163 JVM tests passed (6 new): fixed F/T with dynamic batch, wrong rank/dynamic or mismatched spectral dimensions, huge/impossible shapes, explicit compatible FFT and stem, compensation bounds, serialized config, memory preflight.
+- Desktop ORT 1.20: scripts/CustomModelProbeSmoke.java constructs three tiny ONNX graphs directly. Identity [dynamic batch,4,1025,32] passed finite-output pinned-tensor probe and complete Separator pipeline (8192 synthetic PCM frames, max mixture reconstruction error 1 PCM16 LSB); wrong channels and Div NaN rejected; pre-cancelled probe rejected.
+- This is not a real trained third-party model or Android device benchmark. Shape/finite probe cannot establish semantic STFT layout, sample rate, model stem, quality, peak native memory or safety of arbitrary ONNX. Known catalog imports preserved; custom files have 256 MiB cap, 2 GiB available-RAM preflight and full SHA-256 check when processing.
+- APK v2/v3 original signing certificate and 16 KiB alignment verified. Build 30 remains unreleased.
+
 # Development verification — StemLynx 0.5.0-alpha01 (build 29)
 
 - 157 JVM tests passed (7 new): auto cold start, timing threshold and slow backend rejection, memory/thermal/power/duration gates, pending native attempt, manual override/provider gating, profile separation and V3/V2 journal compatibility, automatic-only thermal thread limits.

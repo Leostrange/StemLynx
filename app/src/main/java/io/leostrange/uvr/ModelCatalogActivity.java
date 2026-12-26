@@ -21,8 +21,9 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private final AtomicBoolean stop=new AtomicBoolean();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<Button> controls=new ArrayList<>();
-    private LinearLayout list,taskPanel,operationCard;private TextView memory,status,taskStatus,demucsMemory,splitMemory;private ProgressBar taskProgress;
+    private LinearLayout list,taskPanel,operationCard,importCard;private TextView memory,status,taskStatus,demucsMemory,splitMemory;private ProgressBar taskProgress;
     private Button abort,demucsSelect,splitSelect;private boolean busy;
+    private LinearLayout customForm;private File pendingCustom;
     private List<ModelStore.Entry> entries=new ArrayList<>();
     private final Runnable tick=new Runnable(){public void run(){refreshLocks();handler.postDelayed(this,1200);}};
     @Override public void onCreate(Bundle b){
@@ -31,7 +32,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         LinearLayout overview=card(root);overview.addView(label("Хранилище моделей",19,fg,true));memory=label("",14,muted,false);overview.addView(memory);status=label("",13,accent,false);overview.addView(status);
         overview.addView(label("Все модели работают локально после скачивания. Размер файла не равен объёму ОЗУ. Пик в тесте — ориентир на настольном CPU, а не минимальные требования Android.",13,muted,false));
         spacer(root,12);
-        taskPanel=card(root);taskStatus=label("",14,fg,true);taskPanel.addView(taskStatus);taskProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);taskProgress.setMax(100);taskPanel.addView(taskProgress,new LinearLayout.LayoutParams(-1,dp(12)));abort=button("Отменить",false);taskPanel.addView(abort);abort.setOnClickListener(v->{stop.set(true);taskStatus.setText("Отмена…");});taskPanel.setVisibility(View.GONE);
+        taskPanel=card(root);taskStatus=label("",14,fg,true);taskPanel.addView(taskStatus);taskProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);taskProgress.setMax(100);taskPanel.addView(taskProgress,new LinearLayout.LayoutParams(-1,dp(12)));abort=button("Отменить",false);taskPanel.addView(abort);abort.setOnClickListener(v->{if(customForm!=null){cancelCustom();return;}stop.set(true);taskStatus.setText("Отмена…");});taskPanel.setVisibility(View.GONE);
         list=column();root.addView(list,new LinearLayout.LayoutParams(-1,-2));
         try{store=new ModelStore(this,prefs);store.migrate();render();}catch(Exception e){status.setText("Хранилище недоступно: "+message(e));}
     }
@@ -63,6 +64,7 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private void render(){
         if(store==null)return;entries=store.list();list.removeAllViews();operationCard=null;controls.clear();demucsMemory=null;demucsSelect=null;splitMemory=null;splitSelect=null;
         ModelStore.Entry selected=AppSettings.selected(entries,prefs.getString("selectedModel",""));
+        LinearLayout imp=card(list);importCard=imp;imp.addView(label("Импорт ONNX",16,fg,true));imp.addView(label("Модели из каталога UVR, проверенный HTDemucs и собственные классические MDX-Net. Используйте только файлы из надёжных источников.",13,muted,false));action(imp,"Выбрать файл",true,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),IMPORT));
         section("Четыре дорожки");
         int have=0;long pending=0;for(int i=0;i<3;i++){ModelCatalog.Item it=ModelCatalog.ITEMS[AppSettings.KIT_ITEMS[i]];if(entry(it.modelHash)!=null)have++;else pending+=it.size;}
         boolean kitReady=have==3,kitSelected=kitReady&&AppSettings.mode(prefs)==1;
@@ -87,9 +89,15 @@ public final class ModelCatalogActivity extends BaseUiActivity {
         for(int i=6;i<ModelCatalog.ITEMS.length;i++)modelCard(ModelCatalog.ITEMS[i],selected);
         ArrayList<ModelStore.Entry> imported=new ArrayList<>();for(ModelStore.Entry e:entries){boolean known=false;for(ModelCatalog.Item i:ModelCatalog.ITEMS)if(i.modelHash.equals(e.id)){known=true;break;}if(!known)imported.add(e);}
         section("Импортированные модели");
-        for(ModelStore.Entry e:imported){boolean active=AppSettings.mode(prefs)==0&&selected!=null&&selected.id.equals(e.id);LinearLayout c=item(e.name.replaceFirst("\\.onnx$",""),"Пользовательская MDX-Net модель: "+e.config.stem+" и "+e.config.other(),"ONNX · "+size(e.file.length()),"Ограничения: только совместимая модель MDX из каталога UVR; минимум ОЗУ не измерен.",active?"Выбрана":"Установлена",active);installedActions(c,e,active);}
+        for(ModelStore.Entry e:imported){
+            boolean active=AppSettings.mode(prefs)==0&&selected!=null&&selected.id.equals(e.id);
+            String details="ONNX · "+size(e.file.length())+" · FFT "+e.config.fft+" · "+e.config.freq+" × "+e.config.frames;
+            String requirements=e.custom()?"Пробный запуск пройден при импорте. 44,1 кГц, hop 1024, от 2 ГиБ доступной ОЗУ; потребление зависит от графа.":"Модель известна каталогу UVR; минимум ОЗУ не измерен.";
+            LinearLayout c=item(e.name.replaceFirst("\\.onnx$",""),"MDX-Net: "+MainActivity.stemName(e.config.stem)+" / "+MainActivity.stemName(e.config.other()),details,requirements,active?"Выбрана":"Установлена",active);
+            if(e.custom())action(c,"Параметры модели",false,()->editCustom(e));
+            installedActions(c,e,active);
+        }
         if(imported.isEmpty())list.addView(label("Нет импортированных моделей",13,muted,false));
-        LinearLayout imp=card(list);imp.addView(label("Импорт ONNX",16,fg,true));imp.addView(label("Поддерживаются известные MDX-Net модели или точный файл HTDemucs из каталога.",13,muted,false));action(imp,"Выбрать файл",true,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),IMPORT));
         refreshLocks();
     }
     private String description(ModelCatalog.Item it){
@@ -118,10 +126,16 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     }
     private void selectMode(int mode){prefs.edit().putInt("mode",mode).apply();render();toast("Режим выбран");}
     interface Work{void run()throws Exception;}
+    private boolean startTask(String name,long expected){
+        if(!editable())return false;
+        if(expected>0&&getFilesDir().getUsableSpace()<ModelRequirements.downloadSpace(expected)){toast("Недостаточно свободного места");return false;}
+        busy=true;stop.set(false);
+        if(operationCard!=null){if(taskPanel.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)taskPanel.getParent()).removeView(taskPanel);operationCard.addView(taskPanel,new LinearLayout.LayoutParams(-1,-2));}
+        taskPanel.setVisibility(View.VISIBLE);taskStatus.setText(name+" · подготовка…");taskProgress.setIndeterminate(false);taskProgress.setProgress(0);refreshLocks();return true;
+    }
     private void begin(String name,long expected,Work work){
-        if(!editable())return;if(expected>0&&getFilesDir().getUsableSpace()<ModelRequirements.downloadSpace(expected)){toast("Недостаточно свободного места");return;}
-        busy=true;stop.set(false);if(operationCard!=null){if(taskPanel.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)taskPanel.getParent()).removeView(taskPanel);operationCard.addView(taskPanel,new LinearLayout.LayoutParams(-1,-2));}taskPanel.setVisibility(View.VISIBLE);taskStatus.setText(name+" · подготовка…");taskProgress.setIndeterminate(false);taskProgress.setProgress(0);refreshLocks();
-        worker.execute(()->{try{work.run();finished("Установка завершена");}catch(Exception e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}});
+        if(!startTask(name,expected))return;
+        worker.execute(()->{try{work.run();finished("Установка завершена");}catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}});
     }
     private void download(ModelCatalog.Item item,Separator.Progress callback)throws Exception{
         File temp=File.createTempFile("model-",".part",getCacheDir());
@@ -139,18 +153,97 @@ public final class ModelCatalogActivity extends BaseUiActivity {
     private String name(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)return c.getString(0);}catch(Exception ignored){}return "model.onnx";}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(request!=IMPORT||result!=RESULT_OK||data==null||data.getData()==null||!editable())return;
-        Uri uri=data.getData();String name=name(uri);begin("Импорт "+name,0,()->{
-            File tmp=File.createTempFile("import-",".part",getCacheDir());
-            try{
-                if(!name.toLowerCase(Locale.ROOT).endsWith(".onnx"))throw new IOException("Выберите .onnx");
-                try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){MainActivity.copy(in,out,stop);}
-                AudioDecode.check(stop);if(tmp.length()==DemucsModel.SIZE&&DemucsModel.SHA.equals(ModelCatalog.sha256(tmp))){
-                    File dest=DemucsModel.file(this);if(!dest.getParentFile().isDirectory()&&!dest.getParentFile().mkdirs())throw new IOException("Не удалось создать каталог");
-                    java.nio.file.Files.move(tmp.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }else store.install(tmp,name);
-            }finally{tmp.delete();}
-        });
+        Uri uri=data.getData();String name=name(uri);
+        if(!name.toLowerCase(Locale.ROOT).endsWith(".onnx")){toast("Выберите .onnx");return;}
+        operationCard=importCard;if(!startTask("Импорт "+name,0))return;
+        worker.execute(()->importFile(uri,name));
     }
-    @Override public void onBackPressed(){if(busy)UiMenus.confirm(this,"Отменить загрузку?","Дождитесь завершения либо отмените текущую загрузку.","Отменить",true,()->{stop.set(true);taskStatus.setText("Отмена…");},null,null);else finish();}
-    @Override protected void onDestroy(){handler.removeCallbacks(tick);stop.set(true);worker.shutdownNow();super.onDestroy();}
+    private void importFile(Uri uri,String name){
+        File tmp=null;
+        try{
+            tmp=File.createTempFile("custom-mdx-",".part",getCacheDir());
+            long copied=0;
+            try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))){
+                if(in==null)throw new IOException("Не удалось открыть файл");
+                byte[] buf=new byte[65536];int n;
+                while((n=in.read(buf))!=-1){
+                    AudioDecode.check(stop);copied+=n;
+                    if(copied>CustomMdx.MAX_BYTES)throw new IOException("Лимит импорта: 256 МиБ");
+                    if((copied%(4*1024*1024))<n){
+                        if(getCacheDir().getUsableSpace()<16L*1024*1024)throw new IOException("Недостаточно свободного места");
+                        progress((int)(copied*100/CustomMdx.MAX_BYTES),"Копирование · "+size(copied));
+                    }
+                    out.write(buf,0,n);
+                }
+            }
+            AudioDecode.check(stop);if(copied<=0)throw new IOException("Пустой файл");
+            progress(100,"Проверка контрольной суммы…");
+            String sha=ModelCatalog.sha256(tmp);AudioDecode.check(stop);
+            if(tmp.length()==DemucsModel.SIZE&&DemucsModel.SHA.equals(sha)){
+                File dest=DemucsModel.file(this);if(!dest.getParentFile().isDirectory()&&!dest.getParentFile().mkdirs())throw new IOException("Не удалось создать каталог");
+                java.nio.file.Files.move(tmp.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);finished("HTDemucs установлен");return;
+            }
+            String tail=ModelConfig.hash(tmp);ModelConfig known=ModelConfig.findHash(this,tail);
+            if(known!=null){AudioDecode.check(stop);store.install(tmp,name);finished("Модель UVR установлена");return;}
+            android.app.ActivityManager.MemoryInfo ram=RunDiagnostics.memory(this);
+            if(!CustomMdx.ram(ram.availMem,ram.lowMemory))throw new IOException("Для проверки пользовательской модели нужно от 2 ГиБ доступной ОЗУ");
+            progress(100,"Пробный запуск ONNX · 1 поток CPU…");
+            CustomMdx.Shape shape=CustomModelProbe.check(tmp,stop);AudioDecode.check(stop);
+            File staged=tmp;tmp=null;
+            runOnUiThread(()->{
+                if(isDestroyed()||stop.get()){staged.delete();if(!isDestroyed())finished("Отменено");return;}
+                pendingCustom=staged;showCustomForm(name,shape,sha,null);
+            });
+        }catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}
+        finally{if(tmp!=null)tmp.delete();}
+    }
+    private boolean frozen(String id){RecoveryPlan p=jobs.recovery();return jobs.hasRetry()&&p!=null&&p.model.equals(id);}
+    private void editCustom(ModelStore.Entry entry){
+        if(frozen(entry.id)){toast("Сначала завершите или удалите незавершённую задачу этой модели");return;}
+        if(!startTask("Параметры",0))return;
+        showCustomForm(entry.name,new CustomMdx.Shape(entry.config.freq,entry.config.frames),entry.id,entry);
+    }
+    private EditText number(LinearLayout form,String title,String hint,String value,boolean decimal){
+        form.addView(label(title,14,muted,false));EditText field=new EditText(this);
+        field.setTextColor(fg);field.setHintTextColor(muted);field.setTextSize(15);field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(decimal?android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL:0));
+        field.setBackground(UiMenus.shape(this,UiMenus.FIELD,14,UiMenus.BORDER));field.setPadding(dp(13),dp(10),dp(13),dp(10));field.setMinHeight(dp(50));field.setHint(hint);field.setText(value);
+        form.addView(field,new LinearLayout.LayoutParams(-1,-2));return field;
+    }
+    private void showCustomForm(String name,CustomMdx.Shape shape,String sha,ModelStore.Entry existing){
+        if(isDestroyed()||operationCard==null){cancelCustom();return;}
+        taskPanel.setVisibility(View.GONE);
+        customForm=column();operationCard.addView(customForm,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout form=customForm;
+        spacer(form,12);form.addView(label("Параметры MDX-Net",18,fg,true));
+        form.addView(label(name+" · [1, 4, "+shape.freq+", "+shape.frames+"]",13,accent,false));
+        form.addView(label("Пробный запуск пройден. Убедитесь, что модель использует 44,1 кГц, hop 1024 и комплексный STFT. FFT и тип дорожки нельзя надёжно определить по форме ONNX.",13,muted,false));
+        EditText fft=number(form,"FFT (n_fft)","Не менее "+shape.minFft(),existing==null?"":Integer.toString(existing.config.fft),false);
+        EditText gain=number(form,"Компенсация (compensate)","0–5, например 1.0",existing==null?"1.0":Float.toString(existing.config.compensation),true);
+        form.addView(label("Основная дорожка",14,muted,false));DropdownField stem=new DropdownField(this);
+        String[] options=new String[CustomMdx.STEMS.length+1];options[0]="Выберите тип дорожки";
+        for(int i=0;i<CustomMdx.STEMS.length;i++)options[i+1]=MainActivity.stemName(CustomMdx.STEMS[i]);
+        stem.setItems(options);stem.setSelection(0);
+        if(existing!=null)for(int i=0;i<CustomMdx.STEMS.length;i++)if(CustomMdx.STEMS[i].equals(existing.config.stem))stem.setSelection(i+1);
+        form.addView(stem);TextView error=label("",13,WARN,false);form.addView(error);
+        Button save=button("Сохранить параметры",true);form.addView(save);Button cancel=button("Отмена",false);form.addView(cancel);cancel.setOnClickListener(v->cancelCustom());
+        save.setOnClickListener(v->{
+            try{
+                if(processing()||frozen(sha))throw new IOException("Изменения недоступны во время выполнения или восстановления задачи");
+                int selected=stem.getSelectedItemPosition();if(selected<=0)throw new IllegalArgumentException("Выберите основную дорожку");
+                ModelConfig cfg=CustomMdx.config(shape,Integer.parseInt(fft.getText().toString().trim()),Float.parseFloat(gain.getText().toString().trim().replace(',','.')),CustomMdx.STEMS[selected-1]);
+                File staged=pendingCustom;pendingCustom=null;customForm=null;form.setVisibility(View.GONE);stem.dismiss();
+                taskPanel.setVisibility(View.VISIBLE);taskStatus.setText("Сохранение модели…");
+                worker.execute(()->{
+                    try{AudioDecode.check(stop);if(existing!=null)store.updateCustom(existing,cfg);else store.installCustom(staged,name,sha,cfg);finished("Параметры сохранены");}
+                    catch(Exception|OutOfMemoryError e){finished(stop.get()?"Отменено":"Ошибка: "+message(e));}
+                    finally{if(staged!=null)staged.delete();}
+                });
+            }catch(Exception e){error.setText(message(e));}
+        });
+        operationCard.post(()->{if(!isDestroyed())form.requestRectangleOnScreen(new android.graphics.Rect(0,0,form.getWidth(),Math.min(form.getHeight(),dp(400))));});
+    }
+    private void cancelCustom(){stop.set(true);if(pendingCustom!=null){pendingCustom.delete();pendingCustom=null;}customForm=null;finished("Отменено");}
+    @Override public void onBackPressed(){if(customForm!=null){cancelCustom();return;}if(busy)UiMenus.confirm(this,"Отменить операцию?","Дождитесь завершения либо отмените текущую операцию.","Отменить",true,()->{stop.set(true);taskStatus.setText("Отмена…");},null,null);else finish();}
+    @Override protected void onDestroy(){handler.removeCallbacks(tick);stop.set(true);if(pendingCustom!=null)pendingCustom.delete();worker.shutdownNow();super.onDestroy();}
 }

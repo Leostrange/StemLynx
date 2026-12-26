@@ -108,6 +108,12 @@ public final class SeparationService extends Service {
                 String requested=request.getStringExtra("model");
                 for(ModelStore.Entry e:entries)if(e.id.equals(requested)){chosen=e;break;}
                 if(chosen==null)throw new IOException("Выбранная модель недоступна");
+                if(chosen.custom()){
+                    if(!CustomMdx.ram(initialMemory.availMem,initialMemory.lowMemory))throw new IOException("Пользовательская модель требует от 2 ГиБ доступной ОЗУ");
+                    if(!chosen.id.equals(ModelCatalog.sha256(chosen.file)))throw new IOException("SHA-256 пользовательской модели не совпадает. Импортируйте её заново.");
+                    AudioDecode.check(stop);
+                    log.event("custom_mdx fft="+chosen.config.fft+" freq="+chosen.config.freq+" frames="+chosen.config.frames+" stem="+chosen.config.stem,true);
+                }
             }
             pcm=new File(dir,"mix.pcm");
             File[] out=new File[(four||demucs)?4:2];for(int i=0;i<out.length;i++)out[i]=new File(dir,"stem"+i+".wav");
@@ -118,6 +124,7 @@ public final class SeparationService extends Service {
             if(dir.getUsableSpace()<required+32L*1024*1024)throw new IOException("Недостаточно места для дорожек");
             if(demucs)checkDemucsMemory(splitDemucs);
             ActivityManager.MemoryInfo inferenceMemory=RunDiagnostics.memory(this);
+            if(chosen!=null&&chosen.custom()&&!CustomMdx.ram(inferenceMemory.availMem,inferenceMemory.lowMemory))throw new IOException("Недостаточно ОЗУ для пользовательской модели");
             final int thermal=ComputeStore.thermal(this);final boolean powerSave=ComputeStore.powerSave(this);
             final int threads=CpuProfile.chooseDevice(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,splitDemucs,inferenceMemory.lowMemory,resource,thermal,powerSave);
             log.event("inference_threads="+threads+" low_memory="+inferenceMemory.lowMemory+" thermal="+thermal+" power_save="+powerSave,true);
@@ -129,7 +136,7 @@ public final class SeparationService extends Service {
             if(!demucs){
                 tune=new ComputeStore(this);
                 int cleaning=four?0:ResidualCleanup.effective(ResidualCleanup.Mode.at(request.getIntExtra("cleanup",0)),chosen.config.stem).ordinal();
-                tuneKey=ComputeTuning.key(four?"kuielab-b":chosen.id,q,cleaning,threads,samples);
+                tuneKey=ComputeTuning.key(four?"kuielab-b":chosen.custom()?chosen.id+":"+CustomMdx.encode(chosen.config):chosen.id,q,cleaning,threads,samples);
                 tuneSample=tune.read(tuneKey);
                 // Interrupted native trial is not silently repeated by Auto.
                 if(tuneSample.pending){tuneSample=tuneSample.fail();tune.write(tuneKey,tuneSample,true);}

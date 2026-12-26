@@ -27,10 +27,15 @@ final class ModelConfig {
     static byte[] readAll(InputStream in)throws IOException{ByteArrayOutputStream o=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)o.write(b,0,n);return o.toByteArray();}
     static ModelConfig load(Context c,File f)throws Exception{return loadHash(c,hash(f));}
     static ModelConfig loadHash(Context c,String hash)throws Exception{
+        ModelConfig cfg=findHash(c,hash);
+        if(cfg==null)throw new IOException("Модель отсутствует в каталоге MDX UVR 6.0.3");
+        return cfg;
+    }
+    static ModelConfig findHash(Context c,String hash)throws Exception{
         try(InputStream in=c.getAssets().open("mdx_model_data.json")){
             JSONObject all=new JSONObject(new String(readAll(in),java.nio.charset.StandardCharsets.UTF_8));
             JSONObject j=all.optJSONObject(hash);
-            if(j==null) throw new IOException("Модель отсутствует в каталоге MDX UVR 6.0.3. Выберите известную ONNX-модель MDX-Net.");
+            if(j==null)return null;
             return new ModelConfig(j.getInt("mdx_n_fft_scale_set"),j.getInt("mdx_dim_f_set"),1<<j.getInt("mdx_dim_t_set"),(float)j.getDouble("compensate"),j.getString("primary_stem"));
         }
     }
