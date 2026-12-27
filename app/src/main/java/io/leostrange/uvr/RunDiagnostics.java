@@ -69,9 +69,16 @@ final class RunDiagnostics implements AutoCloseable, Separator.FragmentMetrics {
     boolean timingContaminated(){return timingContaminated||!power.isInteractive()||power.isPowerSaveMode()||ComputeStore.thermal(context)>=2;}
     String deviceState(){
         BatteryManager battery=context.getSystemService(BatteryManager.class);
+        ActivityManager.RunningAppProcessInfo proc=new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(proc);
+        ActivityManager am=context.getSystemService(ActivityManager.class);
+        boolean restricted=Build.VERSION.SDK_INT>=28&&am!=null&&am.isBackgroundRestricted();
         return "screen="+power.isInteractive()+" wake_held="+wakeHeld.getAsBoolean()
             +" thermal="+ComputeStore.thermal(context)+" power_save="+power.isPowerSaveMode()
-            +" charging="+(battery!=null&&battery.isCharging());
+            +" charging="+(battery!=null&&battery.isCharging())
+            +" battery_exempt="+power.isIgnoringBatteryOptimizations(context.getPackageName())
+            +" background_restricted="+(Build.VERSION.SDK_INT>=28?Boolean.toString(restricted):"unknown")
+            +" process_importance="+proc.importance;
     }
     @Override public void start(){
         fragmentWall=SystemClock.elapsedRealtime();fragmentUptime=SystemClock.uptimeMillis();
