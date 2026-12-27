@@ -37,7 +37,7 @@ public final class MainActivity extends BaseUiActivity {
         LinearLayout operation=card(root);operation.addView(label("Разделение",19,fg,true));
         summary=label("",14,muted,false);operation.addView(summary);
         configure=button("Открыть каталог моделей",false);operation.addView(configure);configure.setOnClickListener(v->startActivity(new Intent(this,ModelCatalogActivity.class)));
-        start=button("Разделить аудио",true);operation.addView(start);start.setOnClickListener(v->beginWithPermission());
+        start=button("Разделить аудио",true);operation.addView(start);start.setOnClickListener(v->confirmHeavyMode());
         batch=button("Пакетное разделение",false);operation.addView(batch);batch.setOnClickListener(v->chooseBatchFormat());
         jobPanel=column();spacer(jobPanel,14);
         LinearLayout statusRow=row();status=label("",13,muted,false);statusRow.addView(status,new LinearLayout.LayoutParams(0,-2,1));
@@ -184,6 +184,12 @@ public final class MainActivity extends BaseUiActivity {
             .putExtra("model",selectedModel==null?"":selectedModel.id)
             .putExtra("reference",prefs.getBoolean("keepReference",true)).putExtra("xnnpack",AppSettings.xnnpack(prefs)).putExtra("backendMode",AppSettings.backend(prefs)).putExtra("quality",AppSettings.quality(prefs)).putExtra("cleanup",AppSettings.cleanup(prefs)).putExtra("threads",AppSettings.requestedThreads(prefs)).putExtra("resource",AppSettings.resource(prefs));
     }
+    private void confirmHeavyMode(){
+        loadSettings();
+        if(!four&&!demucs&&selectedModel!=null&&ResidualCleanup.supports(selectedModel.config.stem)&&AppSettings.quality(prefs)==2&&AppSettings.cleanup(prefs)>0){
+            UiMenus.confirm(this,"Режим высокого качества","Двойной анализ и очистка могут выполнять до четырёх запусков модели на фрагмент. Это существенно дольше режима «Баланс» без очистки. Качество не изменяется.","Начать",false,this::beginWithPermission,null,null);
+        }else beginWithPermission();
+    }
     private void beginWithPermission(){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("askedNotifications",false)){
             prefs.edit().putBoolean("askedNotifications",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFICATIONS);
@@ -242,3 +248,4 @@ public final class MainActivity extends BaseUiActivity {
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putStringArray("batchInputs",batchInputs);out.putStringArray("batchNames",batchNames);out.putIntArray("batchAcquired",batchAcquired);out.putInt("batchFormat",batchFormat);out.putBoolean("batchHistory",batchHistory);out.putString("pendingExportId",pendingExportId);out.putBooleanArray("pendingExportSelection",pendingExportSelection);out.putInt("pendingExportFormat",pendingExportFormat);if(result!=null){out.putString("exportId",result.id);out.putBooleanArray("exportSelection",exportSelection);}}
     @Override protected void onDestroy(){handler.removeCallbacks(tick);if(isFinishing())clearBatch();super.onDestroy();}
 }
+
