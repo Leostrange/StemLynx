@@ -21,7 +21,7 @@ public final class SeparationService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private JobStore jobs;private NotificationManager notifications;private volatile PowerManager.WakeLock wakeLock;
     private String currentId,source="Аудио";private int currentStartId;
-    private long lastNotify,jobStarted,lastGap;
+    private long lastNotify,jobStarted,totalGap;
     private int latestProgress;
     private String latestStatus="Подготовка…";
     private boolean hasStatus;
@@ -48,7 +48,7 @@ public final class SeparationService extends Service {
         }
         currentId=id;currentStartId=startId;activeId=id;source=intent.getStringExtra("source");
         if(source==null||source.isEmpty())source="Аудио";
-        stop.set(false);lastNotify=0;jobStarted=SystemClock.elapsedRealtime();lastGap=0;latestProgress=0;latestStatus="Подготовка…";hasStatus=false;
+        stop.set(false);lastNotify=0;jobStarted=SystemClock.elapsedRealtime();totalGap=0;latestProgress=0;latestStatus="Подготовка…";hasStatus=false;
         try{
             Notification n=runningNotification(id,source,0,"Подготовка…");
             if(Build.VERSION.SDK_INT>=35)startForeground(RUN_NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING);
@@ -132,7 +132,9 @@ public final class SeparationService extends Service {
             ActivityManager.MemoryInfo inferenceMemory=RunDiagnostics.memory(this);
             if(chosen!=null&&chosen.custom()&&!CustomMdx.ram(inferenceMemory.availMem,inferenceMemory.lowMemory))throw new IOException("Недостаточно ОЗУ для пользовательской модели");
             final int thermal=ComputeStore.thermal(this);final boolean powerSave=ComputeStore.powerSave(this);
-            final int threads=CpuProfile.chooseDevice(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,splitDemucs,inferenceMemory.lowMemory,resource,thermal,powerSave);
+            final int threads=chosen!=null&&!chosen.custom()
+                ?CpuProfile.chooseMdxDevice(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,inferenceMemory.lowMemory,resource,thermal,powerSave)
+                :CpuProfile.chooseDevice(requestedThreads,Runtime.getRuntime().availableProcessors(),inferenceMemory.availMem,demucs,splitDemucs,inferenceMemory.lowMemory,resource,thermal,powerSave);
             log.event("inference_threads="+threads+" low_memory="+inferenceMemory.lowMemory+" thermal="+thermal+" power_save="+powerSave,true);
             Separator.Progress callback=(v,s)->{if(!stop.get()){log.event("progress="+v+"%",false);report.update(v,s);}};
             final int backendMode=request.getIntExtra("backendMode",request.getBooleanExtra("xnnpack",false)?1:0);
@@ -248,7 +250,7 @@ public final class SeparationService extends Service {
     private static String duration(long ms){long sec=Math.max(0,ms/1000);return String.format(java.util.Locale.ROOT,"%d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private synchronized void heartbeat(String id,long gap){
         if(!id.equals(activeId)||stop.get()||!hasStatus)return;
-        if(gap>0)lastGap=gap;
+        if(gap>0)totalGap+=gap;
         publishProgress(id,latestProgress,latestStatus);
     }
     private synchronized void progress(String id,int p,String text){
@@ -261,7 +263,7 @@ public final class SeparationService extends Service {
     private void publishProgress(String id,int p,String text){
         long now=SystemClock.elapsedRealtime();lastNotify=now;
         String status=text+" · прошло "+duration(now-jobStarted);
-        if(lastGap>0)status+=" · пауза выполнения "+duration(lastGap);
+        if(totalGap>0)status+=" · паузы суммарно "+duration(totalGap);
         jobs.update(id,p,status);
         try{notifications.notify(RUN_NOTIFICATION,runningNotification(id,source,p,status));}catch(RuntimeException ignored){}
     }
