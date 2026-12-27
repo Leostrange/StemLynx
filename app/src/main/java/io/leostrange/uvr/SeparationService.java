@@ -19,9 +19,12 @@ public final class SeparationService extends Service {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicBoolean stop=new AtomicBoolean();private volatile boolean destroyed,workerInFlight;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private JobStore jobs;private NotificationManager notifications;private PowerManager.WakeLock wakeLock;
+    private JobStore jobs;private NotificationManager notifications;private volatile PowerManager.WakeLock wakeLock;
     private String currentId,source="Аудио";private int currentStartId;
-    private long lastNotify;
+    private long lastNotify,jobStarted,lastGap;
+    private int latestProgress;
+    private String latestStatus="Подготовка…";
+    private boolean hasStatus;
     @Override public void onCreate(){
         super.onCreate();jobs=new JobStore(this);notifications=getSystemService(NotificationManager.class);
         NotificationChannel channel=new NotificationChannel(CHANNEL,"Разделение аудио",NotificationManager.IMPORTANCE_LOW);
@@ -45,7 +48,7 @@ public final class SeparationService extends Service {
         }
         currentId=id;currentStartId=startId;activeId=id;source=intent.getStringExtra("source");
         if(source==null||source.isEmpty())source="Аудио";
-        stop.set(false);lastNotify=0;
+        stop.set(false);lastNotify=0;jobStarted=SystemClock.elapsedRealtime();lastGap=0;latestProgress=0;latestStatus="Подготовка…";hasStatus=false;
         try{
             Notification n=runningNotification(id,source,0,"Подготовка…");
             if(Build.VERSION.SDK_INT>=35)startForeground(RUN_NOTIFICATION,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING);
@@ -54,10 +57,11 @@ public final class SeparationService extends Service {
             if(!jobs.start(id))throw new IOException("Задача больше неактивна");
             PowerManager power=getSystemService(PowerManager.class);
             wakeLock=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"StemLynx:Separation");wakeLock.setReferenceCounted(false);
-            wakeLock.acquire(6L*60*60*1000);
+            // Owned by this active service; released on completion, failure, timeout or destruction.
+            wakeLock.acquire();
             final Intent request=new Intent(intent);final String inputName=source;
             workerInFlight=true;
-            worker.execute(()->{try{runJob(id,inputName,request);}finally{workerInFlight=false;if(destroyed&&id.equals(activeId))activeId=null;}});
+            worker.execute(()->{try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT);}catch(RuntimeException ignored){}try{runJob(id,inputName,request);}finally{workerInFlight=false;if(destroyed&&id.equals(activeId))activeId=null;}});
         }catch(Exception e){
             workerInFlight=false;
             jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить фоновую обработку: "+message(e));
@@ -95,7 +99,7 @@ public final class SeparationService extends Service {
             int initialThreads=CpuProfile.chooseDevice(requestedThreads,Runtime.getRuntime().availableProcessors(),initialMemory.availMem,demucs,splitDemucs,initialMemory.lowMemory,resource,ComputeStore.thermal(this),ComputeStore.powerSave(this));
             int q=Math.max(0,Math.min(Separator.Quality.values().length-1,request.getIntExtra("quality",1)));
             Separator.Quality quality=Separator.Quality.values()[q];
-            trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(initialThreads,4):initialThreads,quality.name());
+            trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(initialThreads,4):initialThreads,quality.name(),this::wakeHeld,gap->heartbeat(id,gap));
             final RunDiagnostics log=trace;
             log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" preflight="+initialThreads+" resource="+(resource==1?"economy":"auto"),true);
             report.update(0,"Проверка моделей…");
@@ -165,7 +169,7 @@ public final class SeparationService extends Service {
                 ResidualCleanup.Mode cleanup=ResidualCleanup.effective(ResidualCleanup.Mode.at(request.getIntExtra("cleanup",0)),chosen.config.stem);
                 log.event("residual_cleanup="+cleanup.name(),true);
                 final ModelStore.Entry model=chosen;
-                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->Separator.run(model.file,model.config,inputPcm,samples,out[0],out[1],threads,quality,cleanup,x,stop,callback),()->{log.event("backend_fallback=CPU",true);report.update(0,"Повтор на CPU…");});
+                usedXnnpack=BackendPolicy.run(useXnnpack,stop,x->Separator.run(model.file,model.config,inputPcm,samples,out[0],out[1],threads,quality,cleanup,x,stop,callback,log),()->{log.event("backend_fallback=CPU",true);report.update(0,"Повтор на CPU…");});
                 stems=new String[]{chosen.config.stem,chosen.config.other()};
             }
             long inferenceMs=SystemClock.elapsedRealtime()-inferenceStart;
@@ -176,10 +180,10 @@ public final class SeparationService extends Service {
                 // Fallback timing includes a failed attempt and must never train CPU.
                 ActivityManager.MemoryInfo endMemory=RunDiagnostics.memory(this);
                 int endThermal=ComputeStore.thermal(this);
-                boolean validTiming=safe&&!endMemory.lowMemory&&endThermal>=0&&endThermal<2&&!ComputeStore.powerSave(this);
+                boolean validTiming=safe&&!log.timingContaminated()&&!endMemory.lowMemory&&endThermal>=0&&endThermal<2&&!ComputeStore.powerSave(this);
                 if(useXnnpack&&!usedXnnpack)tuneSample=tuneSample.fail();
                 else if(validTiming)tuneSample=tuneSample.record(usedXnnpack,inferenceMs/(samples/44100d));
-                else if(useXnnpack&&backendMode==ComputeTuning.AUTO)tuneSample=tuneSample.fail();
+                else if(useXnnpack&&backendMode==ComputeTuning.AUTO&&!log.timingContaminated())tuneSample=tuneSample.fail();
                 else tuneSample=tuneSample.cancel();
                 log.event("backend_measurement="+(validTiming&&(!useXnnpack||usedXnnpack)?"recorded":"skipped")+" cpu_samples="+tuneSample.cpuCount+" xnnpack_samples="+tuneSample.xCount+" blocked="+tuneSample.blocked,true);
                 tune.write(tuneKey,tuneSample,pendingTrial);pendingTrial=false;
@@ -240,12 +244,26 @@ public final class SeparationService extends Service {
         if(!(split?ModelRequirements.splitDemucsAvailable(m.availMem,m.lowMemory):ModelRequirements.demucsAvailable(m.availMem,m.lowMemory)))throw new IOException((split?"HTDemucs Lite: требуется 2":"HTDemucs: требуется 4")+" ГиБ доступной ОЗУ. Сейчас "+RunDiagnostics.memoryText(this));
     }
     private String message(Throwable e){return e.getMessage()!=null?e.getMessage():e.getClass().getSimpleName();}
-    private void progress(String id,int p,String text){
-        long now=SystemClock.elapsedRealtime();
-        if(p>0&&p<100&&now-lastNotify<350)return;lastNotify=now;
+    private boolean wakeHeld(){PowerManager.WakeLock w=wakeLock;return w!=null&&w.isHeld();}
+    private static String duration(long ms){long sec=Math.max(0,ms/1000);return String.format(java.util.Locale.ROOT,"%d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
+    private synchronized void heartbeat(String id,long gap){
+        if(!id.equals(activeId)||stop.get()||!hasStatus)return;
+        if(gap>0)lastGap=gap;
+        publishProgress(id,latestProgress,latestStatus);
+    }
+    private synchronized void progress(String id,int p,String text){
         if(!id.equals(activeId)||stop.get())return;
-        jobs.update(id,p,text);
-        try{notifications.notify(RUN_NOTIFICATION,runningNotification(id,source,p,text));}catch(RuntimeException ignored){}
+        latestProgress=p;latestStatus=text;hasStatus=true;
+        long now=SystemClock.elapsedRealtime();
+        if(p>0&&p<100&&now-lastNotify<350)return;
+        publishProgress(id,p,text);
+    }
+    private void publishProgress(String id,int p,String text){
+        long now=SystemClock.elapsedRealtime();lastNotify=now;
+        String status=text+" · прошло "+duration(now-jobStarted);
+        if(lastGap>0)status+=" · пауза выполнения "+duration(lastGap);
+        jobs.update(id,p,status);
+        try{notifications.notify(RUN_NOTIFICATION,runningNotification(id,source,p,status));}catch(RuntimeException ignored){}
     }
     private void requestCancel(){
         stop.set(true);
@@ -292,3 +310,4 @@ public final class SeparationService extends Service {
         releaseWakeLock();super.onDestroy();
     }
 }
+
