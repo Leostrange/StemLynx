@@ -14,4 +14,16 @@ public class CpuProfileTest {
         assertEquals(4,CpuProfile.choose(8,8,5*CpuProfile.GIB,true));
         assertEquals(1,CpuProfile.choose(0,0,0,false));
     }
+    @Test public void mdxTrialGuards(){
+        long ram=2495L*1024*1024;
+        assertEquals(4,CpuProfile.chooseMdxDevice(0,8,ram,false,0,0,false));
+        assertEquals(2,CpuProfile.chooseMdxDevice(0,8,2*CpuProfile.GIB,false,0,0,false));
+        assertEquals(1,CpuProfile.chooseMdxDevice(0,8,ram,true,0,0,false));
+        assertEquals(1,CpuProfile.chooseMdxDevice(0,8,ram,false,1,0,false));
+        assertEquals(2,CpuProfile.chooseMdxDevice(0,8,ram,false,0,2,false));
+        assertEquals(2,CpuProfile.chooseMdxDevice(0,8,ram,false,0,0,true));
+        assertEquals(2,CpuProfile.chooseMdxDevice(2,8,ram,false,0,0,false));
+        assertEquals(2,CpuProfile.chooseMdxDevice(0,2,ram,false,0,0,false));
+    }
 }
+
