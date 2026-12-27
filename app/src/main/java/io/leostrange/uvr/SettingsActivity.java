@@ -75,7 +75,7 @@ public final class SettingsActivity extends BaseUiActivity {
             int b=AppSettings.backend(prefs);
             backendInfo.setText(demucs?"HTDemucs и HTDemucs Lite используют CPU. XNNPACK доступен только для MDX-Net и Kuielab B.":b==2?"Авто: сначала CPU, затем безопасные пробные запуски XNNPACK при ≥3 ГиБ свободной ОЗУ. Учитывает скорость, температуру и сбои. Для сравнения нужны 2 успешных запуска каждого профиля от 20 секунд.":b==1?"XNNPACK — экспериментальный CPU-профиль. При ошибке ONNX повторяем на обычном CPU; ускорение не гарантируется.":"Стабильный CPU. Авто использует результаты успешных замеров.");
         }
-        threadInfo.setText("Оценка: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока с учётом ОЗУ, нагрева и энергосбережения.")+(thermal>=2?" · Нагрев ограничивает авто.":""));
+        threadInfo.setText("Оценка: "+effective+" поток(а) · "+(demucs?"HTDemucs: не более 4 потоков.":"Авто: 1–4 потока с учётом ОЗУ, нагрева и энергосбережения. Для штатных двухдорожечных MDX — проба 4 потоков от 2,25 ГиБ доступной ОЗУ перед расчётом.")+(thermal>=2?" · Нагрев ограничивает авто.":""));
     }
     private void refreshModel(){
         try{
@@ -96,3 +96,4 @@ public final class SettingsActivity extends BaseUiActivity {
     }
     @Override protected void onDestroy(){if(mode!=null)mode.dismiss();if(quality!=null)quality.dismiss();if(threads!=null)threads.dismiss();if(cleanup!=null)cleanup.dismiss();if(backend!=null)backend.dismiss();if(resource!=null)resource.dismiss();handler.removeCallbacks(tick);super.onDestroy();}
 }
+
