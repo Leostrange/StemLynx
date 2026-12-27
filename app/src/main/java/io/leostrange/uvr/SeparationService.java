@@ -61,7 +61,7 @@ public final class SeparationService extends Service {
             wakeLock.acquire();
             final Intent request=new Intent(intent);final String inputName=source;
             workerInFlight=true;
-            worker.execute(()->{try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT);}catch(RuntimeException ignored){}try{runJob(id,inputName,request);}finally{workerInFlight=false;if(destroyed&&id.equals(activeId))activeId=null;}});
+            worker.execute(()->{try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_FOREGROUND);}catch(RuntimeException ignored){}try{runJob(id,inputName,request);}finally{workerInFlight=false;if(destroyed&&id.equals(activeId))activeId=null;}});
         }catch(Exception e){
             workerInFlight=false;
             jobs.finish(id,JobLifecycle.FAILED,"Не удалось запустить фоновую обработку: "+message(e));
@@ -101,6 +101,7 @@ public final class SeparationService extends Service {
             Separator.Quality quality=Separator.Quality.values()[q];
             trace=new RunDiagnostics(this,splitDemucs?"HTDemucs Lite":demucs?"HTDemucs":four?"Kuielab B":"MDX-Net",demucs?Math.min(initialThreads,4):initialThreads,quality.name(),this::wakeHeld,gap->heartbeat(id,gap));
             final RunDiagnostics log=trace;
+            log.event("worker_priority="+android.os.Process.getThreadPriority(android.os.Process.myTid())+" requested_priority="+android.os.Process.THREAD_PRIORITY_FOREGROUND+" fgs_type="+(Build.VERSION.SDK_INT>=35?"mediaProcessing":"dataSync")+" target_sdk="+getApplicationInfo().targetSdkVersion,true);
             log.event("cpu_profile="+(requestedThreads==0?"auto":"manual")+" requested="+requestedThreads+" preflight="+initialThreads+" resource="+(resource==1?"economy":"auto"),true);
             report.update(0,"Проверка моделей…");
             ModelStore models=new ModelStore(this,AppSettings.prefs(this));List<ModelStore.Entry> entries=models.list();
