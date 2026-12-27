@@ -34,3 +34,9 @@ jobs:
         with:
           name: Android-signing-tools-35
           path: android-signing-tools.tar.gz
+      - name: Archive tracked source files
+        run: git archive --format=zip --prefix=StemLynx/ HEAD > StemLynx-sources.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StemLynx-sources
+          path: StemLynx-sources.zip
