@@ -23,7 +23,7 @@ public final class MainActivity extends BaseUiActivity {
     private JobStore.Result result;private String shownResultId,pendingExportId;private boolean[] exportSelection,pendingExportSelection;private int pendingExportFormat;
     private String[] batchInputs,batchNames;private int[] batchAcquired;private int batchFormat;private boolean batchHistory;
     private TextView audioLabel,summary,status,percentage,resultTitle;private Button pick,start,cancel,save,configure,mixer,batch,retry,discard;
-    private ProgressBar progress;private LinearLayout resultCard,trackList,jobPanel;
+    private ProgressBar progress;private LinearLayout resultCard,trackList,jobPanel;private boolean visibleForProcessing,processingScreenHeld;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){syncJob();handler.postDelayed(this,450);}};
     @Override public void onCreate(Bundle state){
@@ -54,9 +54,9 @@ public final class MainActivity extends BaseUiActivity {
         Button history=button("История результатов  ›",false);root.addView(history);history.setOnClickListener(v->startActivity(new Intent(this,HistoryActivity.class)));
         loadSettings();syncJob();if(state!=null){batchInputs=state.getStringArray("batchInputs");batchNames=state.getStringArray("batchNames");batchAcquired=state.getIntArray("batchAcquired");batchFormat=state.getInt("batchFormat");batchHistory=state.getBoolean("batchHistory");pendingExportId=state.getString("pendingExportId");pendingExportSelection=state.getBooleanArray("pendingExportSelection");pendingExportFormat=state.getInt("pendingExportFormat");}if(state!=null&&result!=null&&result.id.equals(state.getString("exportId"))){boolean[] saved=state.getBooleanArray("exportSelection");if(saved!=null&&saved.length==result.stems.length)exportSelection=saved;}
     }
-    @Override protected void onStart(){super.onStart();jobs.reconcile(SeparationService.activeId);handler.removeCallbacks(tick);handler.post(tick);}
+    @Override protected void onStart(){super.onStart();visibleForProcessing=true;jobs.reconcile(SeparationService.activeId);handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onResume(){super.onResume();loadSettings();}
-    @Override protected void onStop(){handler.removeCallbacks(tick);super.onStop();}
+    @Override protected void onStop(){visibleForProcessing=false;updateProcessingScreen(false);handler.removeCallbacks(tick);super.onStop();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);loadSettings();syncJob();}
     private void openSettings(){startActivity(new Intent(this,SettingsActivity.class));}
     private String demucsSummary="";private long lastMemoryRefresh;
@@ -80,10 +80,18 @@ public final class MainActivity extends BaseUiActivity {
         }catch(Exception e){ready=false;summary.setText("Модели недоступны: "+e.getMessage());}
         syncJob();
     }
+    private void updateProcessingScreen(boolean busy){
+        boolean keep=visibleForProcessing&&busy&&prefs!=null&&prefs.getBoolean("keepProcessingScreen",false);
+        if(keep==processingScreenHeld)return;
+        processingScreenHeld=keep;
+        if(keep)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
     private void syncJob(){
         if(jobs==null||status==null)return;
         jobs.reconcile(SeparationService.activeId);
         JobStore.State s=jobs.state();boolean busy=s.busy()||SeparationService.activeId!=null;
+        updateProcessingScreen(busy);
         MixExportState.Snapshot mixExport=MixExportState.INSTANCE.snapshot();boolean mixing=mixExport.busy;
         if(demucs&&!busy&&android.os.SystemClock.elapsedRealtime()-lastMemoryRefresh>=2000)updateDemucsAvailability();
         {
