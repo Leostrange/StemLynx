@@ -20,6 +20,13 @@ final class CpuProfile {
         if(requested==0&&lite&&available<7*GIB/2)return 1;
         return choose(requested,processors,available,demucs,lowMemory);
     }
+    /** Built-in two-stem MDX only. Four threads are a guarded trial, not an SoC speed guarantee. */
+    static int chooseMdxDevice(int requested,int processors,long available,boolean lowMemory,int resource,int thermal,boolean powerSave){
+        int baseline=chooseDevice(requested,processors,available,false,false,lowMemory,resource,thermal,powerSave);
+        if(requested==0&&resource==0&&!lowMemory&&thermal>=0&&thermal<2&&!powerSave&&available>=9*GIB/4)
+            return Math.max(baseline,Math.min(4,processors));
+        return baseline;
+    }
     static int chooseDevice(int requested,int processors,long available,boolean demucs,boolean lite,boolean lowMemory,int resource,int thermal,boolean powerSave){
         int threads=chooseResource(requested,processors,available,demucs,lite,lowMemory,resource);
         if(requested>0)return threads;
@@ -28,3 +35,4 @@ final class CpuProfile {
         return threads;
     }
 }
+
