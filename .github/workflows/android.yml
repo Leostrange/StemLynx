@@ -9,7 +9,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      # GitHub-hosted Ubuntu already includes Android SDK command-line tools.
+      # Avoid setup-android v3 requesting the removed legacy 'tools' package.
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
