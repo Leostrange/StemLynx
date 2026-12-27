@@ -7,6 +7,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Separator {
     interface Progress {void update(int percent,String label);}
+    interface FragmentMetrics {
+        void start();
+        void end(long index,long count,long[] phases);
+    }
+    private static long millisSince(long start){return (System.nanoTime()-start)/1000000L;}
+    private static String eta(long started,long done,long total){
+        if(done<=0||done>=total)return "";
+        long seconds=Math.round((System.nanoTime()-started)/1e9/done*(total-done));
+        return " · оценка ~"+(seconds/60)+":"+String.format(Locale.ROOT,"%02d",seconds%60);
+    }
     enum Quality {
         FAST(75,false), BALANCED(50,false), HIGH(50,true);
         final int stepPercent; final boolean denoise;
@@ -24,8 +34,11 @@ final class Separator {
         run(model,cfg,pcm,length,primary,residual,threads,quality,cleanup,false,stop,progress);
     }
     static void run(File model,ModelConfig cfg,File pcm,long length,File primary,File residual,int threads,Quality quality,ResidualCleanup.Mode cleanup,boolean xnnpack,AtomicBoolean stop,Progress progress)throws Exception{
+        run(model,cfg,pcm,length,primary,residual,threads,quality,cleanup,xnnpack,stop,progress,null);
+    }
+    static void run(File model,ModelConfig cfg,File pcm,long length,File primary,File residual,int threads,Quality quality,ResidualCleanup.Mode cleanup,boolean xnnpack,AtomicBoolean stop,Progress progress,FragmentMetrics metrics)throws Exception{
         try(Wav a=new Wav(primary);Wav b=new Wav(residual)){
-            runToSink(model,cfg,pcm,length,threads,quality,cleanup,xnnpack,stop,progress,(l,r,ml,mr)->{a.add(l,r);b.add(ml-l,mr-r);});
+            runToSink(model,cfg,pcm,length,threads,quality,cleanup,xnnpack,stop,progress,(l,r,ml,mr)->{a.add(l,r);b.add(ml-l,mr-r);},new MdxWorkspace(MdxWorkspace.values(cfg),quality.denoise),metrics);
         }
         progress.update(100,"Готово");
     }
@@ -40,6 +53,9 @@ final class Separator {
         runToSink(model,cfg,pcm,length,threads,quality,requested,xnnpack,stop,progress,sink,new MdxWorkspace(MdxWorkspace.values(cfg),quality.denoise));
     }
     static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,ResidualCleanup.Mode requested,boolean xnnpack,AtomicBoolean stop,Progress progress,Sink sink,MdxWorkspace workspace)throws Exception{
+        runToSink(model,cfg,pcm,length,threads,quality,requested,xnnpack,stop,progress,sink,workspace,null);
+    }
+    private static void runToSink(File model,ModelConfig cfg,File pcm,long length,int threads,Quality quality,ResidualCleanup.Mode requested,boolean xnnpack,AtomicBoolean stop,Progress progress,Sink sink,MdxWorkspace workspace,FragmentMetrics metrics)throws Exception{
         if(length<=0||pcm.length()!=length*8L)throw new IOException("Некорректная длина PCM");
         ResidualCleanup.Mode cleanup=ResidualCleanup.effective(requested,cfg.stem);
         boolean vocals="Vocals".equalsIgnoreCase(cfg.stem);
@@ -81,26 +97,39 @@ final class Separator {
                     Map<String,OnnxTensor> outputs=Collections.singletonMap(outputName,output);
                     for(long index=0;index<windows.count;index++){
                         AudioDecode.check(stop);
+                        if(metrics!=null)metrics.start();
+                        // read, STFT, infer1, infer2, iSTFT, cleanup prep, STFT, infer1, infer2, iSTFT+apply, write
+                        long[] phase=metrics==null?null:new long[11];
+                        long phaseStart=System.nanoTime();
                         long start=windows.start(index);
                         long from=Math.max(start,0),to=Math.min(start+chunk,length);
                         reader.read(source,from,(int)(to-from),(int)(from-start),mix,stop);
-                        dsp.forward(mix,true,spectrum);
+                        if(phase!=null)phase[0]=millisSince(phaseStart);
+                        phaseStart=System.nanoTime();dsp.forward(mix,true,spectrum);
+                        if(phase!=null)phase[1]=millisSince(phaseStart);
                         AudioDecode.check(stop);
-                        progress.update(10+(int)(89*index/windows.count),"MDX-Net · фрагмент "+(index+1)+" / "+windows.count);
-                        infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop);
+                        progress.update(10+(int)(89*index/windows.count),"MDX-Net · фрагмент "+(index+1)+" / "+windows.count+eta(started,index,windows.count));
+                        infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop,phase,2);
                         AudioDecode.check(stop);
-                        dsp.inverse(prediction,stem);
-                        if(correction!=null&&ResidualCleanup.prepare(mix,stem,correction,(int)(from-start),(int)(to-start),cfg.compensation,vocals)){
+                        phaseStart=System.nanoTime();dsp.inverse(prediction,stem);
+                        if(phase!=null)phase[4]=millisSince(phaseStart);
+                        phaseStart=System.nanoTime();
+                        boolean clean=correction!=null&&ResidualCleanup.prepare(mix,stem,correction,(int)(from-start),(int)(to-start),cfg.compensation,vocals);
+                        if(phase!=null)phase[5]=millisSince(phaseStart);
+                        if(clean){
                             AudioDecode.check(stop);
-                            progress.update(10+(int)(89*(index+.5)/windows.count),"Очистка инструментала · "+(index+1)+" / "+windows.count);
-                            dsp.forward(correction,true,spectrum);
+                            progress.update(10+(int)(89*(index+.5)/windows.count),"Очистка инструментала · "+(index+1)+" / "+windows.count+eta(started,index,windows.count));
+                            phaseStart=System.nanoTime();dsp.forward(correction,true,spectrum);
+                            if(phase!=null)phase[6]=millisSince(phaseStart);
                             AudioDecode.check(stop);
-                            infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop);
+                            infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop,phase,7);
                             AudioDecode.check(stop);
-                            dsp.inverse(prediction,correction);
+                            phaseStart=System.nanoTime();dsp.inverse(prediction,correction);
                             if(cleanup==ResidualCleanup.Mode.ADAPTIVE)ResidualCleanup.applyAdaptive(mix,stem,correction,(int)(from-start),(int)(to-start),cfg.compensation,vocals);
                             else ResidualCleanup.apply(stem,correction,cleanup.strength,vocals);
+                            if(phase!=null)phase[9]=millisSince(phaseStart);
                         }
+                        phaseStart=System.nanoTime();
                         for(int i=windows.from(index);i<windows.until(index);i++){
                             if((i&4095)==0)AudioDecode.check(stop);
                             float l=overlap.sample(stem,0,i)*cfg.compensation;
@@ -110,8 +139,8 @@ final class Separator {
                         }
                         if(index+1<windows.count)overlap.advance(stem);
                         long done=index+1;
-                        long seconds=Math.round((System.nanoTime()-started)/1e9/done*(windows.count-done));
-                        progress.update(Math.min(99,10+(int)(89*done/windows.count)),"Разделение · "+done+" / "+windows.count+(seconds>0?" · ~"+(seconds/60)+":"+String.format(Locale.ROOT,"%02d",seconds%60):""));
+                        if(phase!=null){phase[10]=millisSince(phaseStart);metrics.end(done,windows.count,phase);}
+                        progress.update(Math.min(99,10+(int)(89*done/windows.count)),"Разделение · "+done+" / "+windows.count+eta(started,done,windows.count));
                     }
                     if(written!=length)throw new IOException("Неполная дорожка MDX");
                 }
@@ -119,13 +148,17 @@ final class Separator {
         }
     }
     private static void infer(OrtSession session,Map<String,OnnxTensor> inputs,Map<String,OnnxTensor> outputs,OrtSession.RunOptions runOptions,
-                              FloatBuffer spectrum,FloatBuffer prediction,float[] first,AtomicBoolean stop)throws Exception{
+                              FloatBuffer spectrum,FloatBuffer prediction,float[] first,AtomicBoolean stop,long[] phase,int offset)throws Exception{
+        long started=System.nanoTime();
         try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
+        if(phase!=null)phase[offset]=millisSince(started);
         if(first!=null){
+            started=System.nanoTime();
             AudioDecode.check(stop);
             for(int i=0;i<prediction.capacity();i++){first[i]=prediction.get(i);spectrum.put(i,-spectrum.get(i));}
             try(OrtSession.Result ignored=session.run(inputs,Collections.emptySet(),outputs,runOptions)){}
             for(int i=0;i<prediction.capacity();i++)prediction.put(i,(first[i]-prediction.get(i))*.5f);
+            if(phase!=null)phase[offset+1]=millisSince(started);
         }
     }
     static FloatBuffer direct(int values){return ByteBuffer.allocateDirect(values*4).order(ByteOrder.nativeOrder()).asFloatBuffer();}
@@ -137,3 +170,4 @@ final class Separator {
         for(int i=0;i<actual.length;i++) if(actual[i]>0&&actual[i]!=expected[i])throw new IOException("Форма модели "+Arrays.toString(actual)+" не совпадает с "+Arrays.toString(expected));
     }
 }
+
