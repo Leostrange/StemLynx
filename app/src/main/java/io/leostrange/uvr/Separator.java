@@ -10,12 +10,14 @@ final class Separator {
     interface FragmentMetrics {
         void start();
         void end(long index,long count,long[] phases);
+        default boolean etaUsable(){return true;}
     }
     private static long millisSince(long start){return (System.nanoTime()-start)/1000000L;}
-    private static String eta(long started,long done,long total){
-        if(done<=0||done>=total)return "";
-        long seconds=Math.round((System.nanoTime()-started)/1e9/done*(total-done));
-        return " · оценка ~"+(seconds/60)+":"+String.format(Locale.ROOT,"%02d",seconds%60);
+    private static String eta(ProcessingTiming.Eta estimator,long done,long total){
+        if(done>=total)return "";
+        long seconds=estimator.remainingSeconds(total-done);
+        if(seconds<0)return " · оценка после 2 стабильных фрагментов";
+        return " · ~"+(seconds/60)+":"+String.format(Locale.ROOT,"%02d",seconds%60)+" без пауз";
     }
     enum Quality {
         FAST(75,false), BALANCED(50,false), HIGH(50,true);
@@ -88,7 +90,8 @@ final class Separator {
                 FloatBuffer spectrum=workspace.input(values),prediction=workspace.output(values);
                 float[] first=quality.denoise?workspace.first(values):null;
                 if(quality.denoise&&first==null)throw new IOException("Несовместимый буфер фазового анализа");
-                long written=0,started=System.nanoTime();
+                long written=0;
+                ProcessingTiming.Eta estimator=new ProcessingTiming.Eta();
                 try(OnnxTensor input=OnnxTensor.createTensor(env,spectrum,shape);
                     OnnxTensor output=OnnxTensor.createTensor(env,prediction,shape);
                     OrtSession.RunOptions runOptions=new OrtSession.RunOptions();
@@ -97,6 +100,7 @@ final class Separator {
                     Map<String,OnnxTensor> outputs=Collections.singletonMap(outputName,output);
                     for(long index=0;index<windows.count;index++){
                         AudioDecode.check(stop);
+                        long fragmentStarted=System.nanoTime();
                         if(metrics!=null)metrics.start();
                         // read, STFT, infer1, infer2, iSTFT, cleanup prep, STFT, infer1, infer2, iSTFT+apply, write
                         long[] phase=metrics==null?null:new long[11];
@@ -108,7 +112,7 @@ final class Separator {
                         phaseStart=System.nanoTime();dsp.forward(mix,true,spectrum);
                         if(phase!=null)phase[1]=millisSince(phaseStart);
                         AudioDecode.check(stop);
-                        progress.update(10+(int)(89*index/windows.count),"MDX-Net · фрагмент "+(index+1)+" / "+windows.count+eta(started,index,windows.count));
+                        progress.update(10+(int)(89*index/windows.count),"MDX-Net · фрагмент "+(index+1)+" / "+windows.count+eta(estimator,index,windows.count));
                         infer(session,inputs,outputs,runOptions,spectrum,prediction,first,stop,phase,2);
                         AudioDecode.check(stop);
                         phaseStart=System.nanoTime();dsp.inverse(prediction,stem);
@@ -118,7 +122,7 @@ final class Separator {
                         if(phase!=null)phase[5]=millisSince(phaseStart);
                         if(clean){
                             AudioDecode.check(stop);
-                            progress.update(10+(int)(89*(index+.5)/windows.count),"Очистка инструментала · "+(index+1)+" / "+windows.count+eta(started,index,windows.count));
+                            progress.update(10+(int)(89*(index+.5)/windows.count),"Очистка инструментала · "+(index+1)+" / "+windows.count+eta(estimator,index,windows.count));
                             phaseStart=System.nanoTime();dsp.forward(correction,true,spectrum);
                             if(phase!=null)phase[6]=millisSince(phaseStart);
                             AudioDecode.check(stop);
@@ -139,8 +143,10 @@ final class Separator {
                         }
                         if(index+1<windows.count)overlap.advance(stem);
                         long done=index+1;
-                        if(phase!=null){phase[10]=millisSince(phaseStart);metrics.end(done,windows.count,phase);}
-                        progress.update(Math.min(99,10+(int)(89*done/windows.count)),"Разделение · "+done+" / "+windows.count+eta(started,done,windows.count));
+                        boolean usable=true;
+                        if(phase!=null){phase[10]=millisSince(phaseStart);metrics.end(done,windows.count,phase);usable=metrics.etaUsable();}
+                        estimator.record(millisSince(fragmentStarted),usable);
+                        progress.update(Math.min(99,10+(int)(89*done/windows.count)),"Разделение · "+done+" / "+windows.count+eta(estimator,done,windows.count));
                     }
                     if(written!=length)throw new IOException("Неполная дорожка MDX");
                 }
