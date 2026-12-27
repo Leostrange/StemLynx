@@ -23,7 +23,8 @@ final class RunDiagnostics implements AutoCloseable, Separator.FragmentMetrics {
     private final PowerManager power;
     private volatile long gapCount, sleepMs, delayedMs;
     private volatile boolean timingContaminated;
-    private long fragmentWall,fragmentUptime,fragmentCpu;
+    private long fragmentWall,fragmentUptime,fragmentCpu,fragmentGapCount;
+    private boolean lastFragmentUsable;
     private final Thread sampler;
     private long maxPss, minAvailable=Long.MAX_VALUE, sampleCount;
     private volatile boolean closed;
@@ -74,15 +75,18 @@ final class RunDiagnostics implements AutoCloseable, Separator.FragmentMetrics {
     }
     @Override public void start(){
         fragmentWall=SystemClock.elapsedRealtime();fragmentUptime=SystemClock.uptimeMillis();
-        fragmentCpu=android.os.Process.getElapsedCpuTime();
+        fragmentCpu=android.os.Process.getElapsedCpuTime();fragmentGapCount=gapCount;
     }
     @Override public void end(long index,long count,long[] phases){
         long wall=Math.max(1,SystemClock.elapsedRealtime()-fragmentWall),uptime=Math.max(0,SystemClock.uptimeMillis()-fragmentUptime);
         long cpu=Math.max(0,android.os.Process.getElapsedCpuTime()-fragmentCpu);
-        if(ProcessingTiming.sleepMs(wall,uptime)>ProcessingTiming.GAP_MS)timingContaminated=true;
-        event(String.format(Locale.ROOT,"mdx_fragment=%d/%d wall_ms=%d uptime_ms=%d process_cpu_ms=%d mean_cpu_cores=%.2f phases_read_stft_infer1_infer2_istft_prep_cleanstft_cleaninfer1_cleaninfer2_cleanistft_apply_write_ms=%s %s",
-            index,count,wall,uptime,cpu,cpu/(double)wall,Arrays.toString(phases),deviceState()),true);
+        boolean usable=ProcessingTiming.usableFragment(wall,uptime,cpu,gapCount!=fragmentGapCount);
+        if(!usable)timingContaminated=true;
+        event(String.format(Locale.ROOT,"mdx_fragment=%d/%d wall_ms=%d uptime_ms=%d process_cpu_ms=%d mean_cpu_cores=%.2f eta_sample=%s phases_read_stft_infer1_infer2_istft_prep_cleanstft_cleaninfer1_cleaninfer2_cleanistft_apply_write_ms=%s %s",
+            index,count,wall,uptime,cpu,cpu/(double)wall,usable?"accepted":"excluded",Arrays.toString(phases),deviceState()),true);
+        lastFragmentUsable=usable;
     }
+    @Override public boolean etaUsable(){return lastFragmentUsable;}
     static ActivityManager.MemoryInfo memory(Context c){ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();c.getSystemService(ActivityManager.class).getMemoryInfo(m);return m;}
     static String memoryText(Context c){ActivityManager.MemoryInfo m=memory(c);return String.format(Locale.ROOT,"%.1f / %.1f ГиБ доступно",m.availMem/1073741824d,m.totalMem/1073741824d);}
     static File file(Context c){return new File(c.getFilesDir(),"last-processing.log");}
